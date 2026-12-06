@@ -1,0 +1,200 @@
+{
+  "otp": "1.0",
+  "plan": {
+    "id": "example-golf-power",
+    "version": 1,
+    "based_on": null,
+    "name": "Golf power",
+    "goal": "Perform better at golf: more club speed and a stable lower back through 18 holes",
+    "units": "kg",
+    "weeks": 8,
+    "schedule": [
+      "A",
+      "rest",
+      "B",
+      "rest",
+      "A",
+      "rest",
+      "rest"
+    ],
+    "created_by": "example",
+    "disclaimer": "General guidance, not medical advice. Stop and get assessed if anything hurts.",
+    "sessions": [
+      {
+        "key": "A",
+        "name": "Power",
+        "warmup": [
+          {
+            "exercise_id": "rowing_machine",
+            "name": "Rowing Machine",
+            "duration_s": 300
+          },
+          {
+            "exercise_id": "band.pull_apart",
+            "name": "Band Pull-Apart",
+            "sets": 2,
+            "reps": 15
+          },
+          {
+            "exercise_id": "hip_openers",
+            "name": "Hip Openers",
+            "duration_s": 90
+          }
+        ],
+        "exercises": [
+          {
+            "exercise_id": "deadlift.trap_bar",
+            "name": "Trap Bar Deadlift",
+            "sets": 3,
+            "reps": 8,
+            "weight": null,
+            "rest_s": 180,
+            "progression": {
+              "type": "linear",
+              "add": 2.5,
+              "deload_after": 3,
+              "deload_pct": 10
+            },
+            "video": {
+              "url": "https://www.youtube.com/watch?v=35xDJPzWM9E",
+              "start_s": 274,
+              "moments": [
+                {
+                  "label": "Demo",
+                  "at_s": 274
+                }
+              ]
+            },
+            "notes": "Weight unknown: set it on the first session."
+          },
+          {
+            "exercise_id": "med_ball.rotational_throw",
+            "name": "Rotational Med Ball Wall Throw",
+            "sets": 3,
+            "reps": 6,
+            "per_side": true,
+            "rest_s": 90,
+            "progression": {
+              "type": "none"
+            },
+            "video": {
+              "url": "https://www.youtube.com/watch?v=35xDJPzWM9E",
+              "start_s": 49
+            }
+          },
+          {
+            "exercise_id": "bench_press.dumbbell.single_arm",
+            "name": "Single-Arm Dumbbell Bench Press",
+            "sets": 3,
+            "reps": 8,
+            "reps_max": 12,
+            "weight": 22.5,
+            "per_side": true,
+            "rest_s": 120,
+            "progression": {
+              "type": "double",
+              "add": 2.5
+            },
+            "video": {
+              "url": "https://www.youtube.com/watch?v=35xDJPzWM9E",
+              "start_s": 476
+            }
+          },
+          {
+            "exercise_id": "box_jump",
+            "name": "Box Jump",
+            "sets": 3,
+            "reps": 5,
+            "rest_s": 90,
+            "progression": {
+              "type": "none"
+            },
+            "video": {
+              "url": "https://www.youtube.com/watch?v=35xDJPzWM9E",
+              "start_s": 986
+            }
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "name": "Rotation",
+        "warmup": [
+          {
+            "exercise_id": "rowing_machine",
+            "name": "Rowing Machine",
+            "duration_s": 300
+          },
+          {
+            "exercise_id": "cat_cow",
+            "name": "Cat-Cow",
+            "reps": 10
+          }
+        ],
+        "exercises": [
+          {
+            "exercise_id": "cable.rotation.press",
+            "name": "Cable Rotational Press",
+            "sets": 3,
+            "reps": 8,
+            "per_side": true,
+            "weight": 15,
+            "rest_s": 90,
+            "progression": {
+              "type": "double",
+              "add": 2.5
+            },
+            "reps_max": 12,
+            "video": {
+              "url": "https://www.youtube.com/watch?v=35xDJPzWM9E",
+              "start_s": 663
+            }
+          },
+          {
+            "exercise_id": "pallof_press",
+            "name": "Pallof Press",
+            "sets": 3,
+            "reps": 10,
+            "per_side": true,
+            "weight": null,
+            "rest_s": 60,
+            "progression": {
+              "type": "none"
+            }
+          },
+          {
+            "exercise_id": "split_squat.bulgarian",
+            "name": "Bulgarian Split Squat",
+            "sets": 3,
+            "reps": 8,
+            "per_side": true,
+            "weight": null,
+            "rest_s": 120,
+            "progression": {
+              "type": "linear",
+              "add": 2,
+              "deload_after": 3,
+              "deload_pct": 10
+            }
+          },
+          {
+            "exercise_id": "plank.side",
+            "name": "Side Plank",
+            "sets": 3,
+            "reps": 1,
+            "duration_s": 30,
+            "per_side": true,
+            "rest_s": 45
+          }
+        ],
+        "cooldown": [
+          {
+            "exercise_id": "hip_openers",
+            "name": "Hip Openers",
+            "duration_s": 120
+          }
+        ]
+      }
+    ]
+  }
+}

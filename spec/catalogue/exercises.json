@@ -1,0 +1,216 @@
+{
+  "catalogue": "1.0",
+  "note": "Stable ids. Names are display defaults; apps may translate them. Anything missing: use custom:<slug> in a plan, then propose it here.",
+  "exercises": [
+    {
+      "id": "squat.back.barbell",
+      "name": "Back Squat",
+      "group": "legs"
+    },
+    {
+      "id": "squat.front.barbell",
+      "name": "Front Squat",
+      "group": "legs"
+    },
+    {
+      "id": "squat.goblet",
+      "name": "Goblet Squat",
+      "group": "legs"
+    },
+    {
+      "id": "deadlift.conventional",
+      "name": "Deadlift",
+      "group": "posterior chain"
+    },
+    {
+      "id": "deadlift.trap_bar",
+      "name": "Trap Bar Deadlift",
+      "group": "posterior chain"
+    },
+    {
+      "id": "deadlift.romanian",
+      "name": "Romanian Deadlift",
+      "group": "posterior chain"
+    },
+    {
+      "id": "hip_thrust.barbell",
+      "name": "Barbell Hip Thrust",
+      "group": "posterior chain"
+    },
+    {
+      "id": "lunge.reverse",
+      "name": "Reverse Lunge",
+      "group": "legs"
+    },
+    {
+      "id": "lunge.walking",
+      "name": "Walking Lunge",
+      "group": "legs"
+    },
+    {
+      "id": "split_squat.bulgarian",
+      "name": "Bulgarian Split Squat",
+      "group": "legs"
+    },
+    {
+      "id": "step_up",
+      "name": "Step-Up",
+      "group": "legs"
+    },
+    {
+      "id": "leg_press",
+      "name": "Leg Press",
+      "group": "legs"
+    },
+    {
+      "id": "bench_press.barbell",
+      "name": "Bench Press",
+      "group": "push"
+    },
+    {
+      "id": "bench_press.dumbbell",
+      "name": "Dumbbell Bench Press",
+      "group": "push"
+    },
+    {
+      "id": "bench_press.dumbbell.single_arm",
+      "name": "Single-Arm Dumbbell Bench Press",
+      "group": "push"
+    },
+    {
+      "id": "press.overhead.barbell",
+      "name": "Overhead Press",
+      "group": "push"
+    },
+    {
+      "id": "press.overhead.dumbbell",
+      "name": "Dumbbell Shoulder Press",
+      "group": "push"
+    },
+    {
+      "id": "push_up",
+      "name": "Push-Up",
+      "group": "push"
+    },
+    {
+      "id": "dip",
+      "name": "Dip",
+      "group": "push"
+    },
+    {
+      "id": "row.barbell",
+      "name": "Barbell Row",
+      "group": "pull"
+    },
+    {
+      "id": "row.dumbbell.single_arm",
+      "name": "Single-Arm Dumbbell Row",
+      "group": "pull"
+    },
+    {
+      "id": "row.cable.seated",
+      "name": "Seated Cable Row",
+      "group": "pull"
+    },
+    {
+      "id": "pull_up",
+      "name": "Pull-Up",
+      "group": "pull"
+    },
+    {
+      "id": "chin_up",
+      "name": "Chin-Up",
+      "group": "pull"
+    },
+    {
+      "id": "lat_pulldown",
+      "name": "Lat Pulldown",
+      "group": "pull"
+    },
+    {
+      "id": "face_pull",
+      "name": "Face Pull",
+      "group": "pull"
+    },
+    {
+      "id": "pallof_press",
+      "name": "Pallof Press",
+      "group": "core"
+    },
+    {
+      "id": "cable.rotation.press",
+      "name": "Cable Rotational Press",
+      "group": "core"
+    },
+    {
+      "id": "woodchop.cable",
+      "name": "Cable Woodchop",
+      "group": "core"
+    },
+    {
+      "id": "plank",
+      "name": "Plank",
+      "group": "core"
+    },
+    {
+      "id": "plank.side",
+      "name": "Side Plank",
+      "group": "core"
+    },
+    {
+      "id": "dead_bug",
+      "name": "Dead Bug",
+      "group": "core"
+    },
+    {
+      "id": "farmer_carry",
+      "name": "Farmer's Carry",
+      "group": "carry"
+    },
+    {
+      "id": "med_ball.slam",
+      "name": "Med Ball Slam",
+      "group": "power"
+    },
+    {
+      "id": "med_ball.rotational_throw",
+      "name": "Rotational Med Ball Wall Throw",
+      "group": "power"
+    },
+    {
+      "id": "box_jump",
+      "name": "Box Jump",
+      "group": "power"
+    },
+    {
+      "id": "kettlebell.swing",
+      "name": "Kettlebell Swing",
+      "group": "power"
+    },
+    {
+      "id": "band.pull_apart",
+      "name": "Band Pull-Apart",
+      "group": "warm-up"
+    },
+    {
+      "id": "rowing_machine",
+      "name": "Rowing Machine",
+      "group": "conditioning"
+    },
+    {
+      "id": "bike.stationary",
+      "name": "Stationary Bike",
+      "group": "conditioning"
+    },
+    {
+      "id": "hip_openers",
+      "name": "Hip Openers",
+      "group": "mobility"
+    },
+    {
+      "id": "cat_cow",
+      "name": "Cat-Cow",
+      "group": "mobility"
+    }
+  ]
+}
