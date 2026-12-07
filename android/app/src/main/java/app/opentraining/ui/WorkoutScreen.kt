@@ -107,7 +107,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { leave() }) { Icon(Icons.Filled.KeyboardArrowDown, "Minimise", tint = C.muted) }
-                Text("Session ${d.sessionKey} · ${d.sessionName}", style = H2.copy(fontSize = 17.sp), modifier = Modifier.weight(1f),
+                Text(sessionTitle(d.sessionKey, d.sessionName), style = H2.copy(fontSize = 17.sp), modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val el = ((System.currentTimeMillis() - d.startedAt) / 1000).toInt() + (now and 0).toInt()
                 Text(YouTube.clock(el), style = Small, modifier = Modifier.padding(end = 8.dp))

@@ -61,7 +61,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
 
             var sel by remember(a.row.rowId) { mutableStateOf(a.plan.sessions.first().key) }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                a.plan.sessions.forEach { s -> Pill("${s.key} · ${s.name}", s.key == sel) { sel = s.key } }
+                a.plan.sessions.forEach { s -> Pill(pillTitle(s.key, s.name), s.key == sel) { sel = s.key } }
             }
             Spacer(Modifier.height(12.dp))
             val s = a.plan.session(sel) ?: a.plan.sessions.first()

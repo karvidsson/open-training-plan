@@ -85,6 +85,48 @@ fun itemText(i: Item): String = when {
 
 fun warmupMinutes(s: Session): Int = ((s.warmup.sumOf { it.durationS ?: ((it.sets ?: 1) * 45) } + 59) / 60)
 
+private fun isToday(ms: Long): Boolean {
+    val a = Calendar.getInstance(); val b = Calendar.getInstance().apply { timeInMillis = ms }
+    return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+}
+
+/** Short keys like "A" read well as "Session A"; long ones ("day-1") just repeat the name. */
+fun sessionTitle(key: String, name: String): String = if (key.length <= 3) "Session $key · $name" else name
+
+fun pillTitle(key: String, name: String): String = if (key.length <= 3) "$key · $name" else name
+
+data class NextPick(val key: String, val label: String?)
+
+private val dayNames = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+/**
+ * Which session Today shows, and the line above it.
+ * With a weekly schedule: today's session until it is done, then the next scheduled day.
+ * Without one: the session after the last one done, in plan order.
+ */
+fun pickNext(
+    sessionKeys: List<String>,
+    scheduleFor: (Int) -> String?,
+    hasSchedule: Boolean,
+    today: Int,
+    doneToday: String?,
+    lastKey: String?,
+): NextPick {
+    val rotation = lastKey?.let { sessionKeys.indexOf(it) }?.takeIf { it >= 0 }?.let { sessionKeys[(it + 1) % sessionKeys.size] }
+        ?: sessionKeys.first()
+    if (!hasSchedule) {
+        return NextPick(rotation, if (doneToday != null) "Done today: $doneToday. Next time:" else null)
+    }
+    val todayKey = scheduleFor(today)
+    if (todayKey != null && doneToday == null) return NextPick(todayKey, null)
+    val ahead = (1..7).firstNotNullOfOrNull { d -> scheduleFor((today + d) % 7)?.let { d to it } }
+        ?: return NextPick(rotation, null)
+    val (d, k) = ahead
+    val day = if (d == 1) "tomorrow" else dayNames[(today + d) % 7]
+    val prefix = if (doneToday != null) "Done today: $doneToday." else "Rest day."
+    return NextPick(k, "$prefix Next up, $day:")
+}
+
 @Composable
 fun TodayScreen(app: OpenTrainingApp, nav: NavController) {
     val active by app.repo.activePlan.collectAsState(initial = null)
@@ -114,12 +156,27 @@ fun TodayScreen(app: OpenTrainingApp, nav: NavController) {
 
         val todayKey = scheduled(a, todayIndex())
         var picked by remember(a.row.rowId) { mutableStateOf<String?>(null) }
-        val key = picked ?: todayKey ?: (1..7).firstNotNullOfOrNull { scheduled(a, (todayIndex() + it) % 7) } ?: a.plan.sessions.first().key
+        val planRuns = workouts.filter { it.planId == a.plan.id }.sortedByDescending { it.finishedAt }
+        val doneToday = planRuns.firstOrNull { isToday(it.finishedAt) }
+        val pick = pickNext(
+            sessionKeys = a.plan.sessions.map { it.key },
+            scheduleFor = { scheduled(a, it) },
+            hasSchedule = a.plan.schedule.isNotEmpty(),
+            today = todayIndex(),
+            doneToday = doneToday?.sessionName,
+            lastKey = planRuns.firstOrNull()?.sessionKey,
+        )
+        val key = picked ?: pick.key
         val session = a.plan.session(key) ?: a.plan.sessions.first()
 
-        if (picked == null && todayKey == null) Text("Rest day. Next up:", style = Small, modifier = Modifier.padding(bottom = 8.dp))
+        if (picked == null && pick.label != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                if (doneToday != null) Text("✓ ", color = C.ok, fontWeight = FontWeight.Bold)
+                Text(pick.label, style = Small)
+            }
+        }
         Card {
-            Text("Session ${session.key} · ${session.name}", style = H2)
+            Text(sessionTitle(session.key, session.name), style = H2)
             val bits = listOfNotNull(
                 if (session.warmup.isNotEmpty()) "Warm-up ${warmupMinutes(session)} min" else null,
                 "${session.exercises.size} exercises",

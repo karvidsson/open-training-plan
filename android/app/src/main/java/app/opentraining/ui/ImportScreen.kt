@@ -153,7 +153,7 @@ fun ImportScreen(repo: Repository, nav: NavController) {
 
                 var sel by remember(plan) { mutableStateOf(plan.sessions.first().key) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plan.sessions.forEach { s -> Pill("${s.key} · ${s.name}", s.key == sel) { sel = s.key } }
+                    plan.sessions.forEach { s -> Pill(pillTitle(s.key, s.name), s.key == sel) { sel = s.key } }
                 }
                 Spacer(Modifier.height(12.dp))
                 val session = plan.session(sel)!!
