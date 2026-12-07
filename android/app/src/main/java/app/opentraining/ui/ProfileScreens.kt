@@ -1,5 +1,6 @@
 package app.opentraining.ui
 
+import androidx.compose.material.icons.filled.DeleteForever
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,12 +90,13 @@ fun ProfileForm(p: Profile, onChange: (Profile) -> Unit) {
 }
 
 @Composable
-fun ProfileScreen(repo: Repository) {
+fun ProfileScreen(repo: Repository, onReset: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val saved by repo.profile.collectAsState()
     var p by remember(saved) { mutableStateOf(saved ?: Profile()) }
     var confirmRestore by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
 
     val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
@@ -126,6 +128,7 @@ fun ProfileScreen(repo: Repository) {
                 createBackup.launch("open-training-backup-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.json")
             }
             SecondaryButton("Restore from backup", Icons.Filled.Upload) { openBackup.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            SecondaryButton("Reset app", Icons.Filled.DeleteForever) { confirmReset = true }
         }
 
         SectionLabel("About")
@@ -133,6 +136,21 @@ fun ProfileScreen(repo: Repository) {
         TextButton(onClick = { ctx.openUrl("https://github.com/karvidsson/open-training-plan") }) { Text("github.com/karvidsson/open-training-plan", color = C.accent) }
         Text("Health Connect export is not in this version.", style = Small)
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset the app?") },
+            text = { Text("This deletes every programme, all logged sessions and progress, and your profile. Export a backup first if you might want it back.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    scope.launch { repo.resetAll(); onReset() }
+                }) { Text("Delete everything", color = C.accent) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel", color = C.muted) } },
+        )
     }
 
     confirmRestore?.let { text ->

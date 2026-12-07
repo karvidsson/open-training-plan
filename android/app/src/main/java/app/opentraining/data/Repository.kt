@@ -206,6 +206,19 @@ class Repository(private val context: Context) {
         b.profile?.let { saveProfile(it) }
     }
 
+    /** Delete every version of a plan. Logged sessions and exercise weights stay. The newest remaining plan becomes active. */
+    suspend fun deletePlan(planId: String) = db.withTransaction {
+        db.plans().deletePlan(planId)
+        db.plans().activateLatest()
+    }
+
+    /** Wipe plans, history, weights, profile and settings. */
+    suspend fun resetAll() {
+        db.withTransaction { db.plans().clear(); db.states().clear(); db.workouts().clearSets(); db.workouts().clearWorkouts() }
+        prefs.edit().clear().apply()
+        _profile.value = null
+    }
+
     fun prefsString(key: String): String? = prefs.getString(key, null)
     fun putPrefsString(key: String, value: String?) = prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
 }

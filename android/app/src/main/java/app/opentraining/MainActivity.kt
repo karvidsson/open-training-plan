@@ -112,7 +112,12 @@ private fun AppNav(app: OpenTrainingApp) {
             composable("today") { TodayScreen(app, nav) }
             composable("plan") { PlanScreen(app, nav) }
             composable("progress") { ProgressScreen(app.repo) }
-            composable("profile") { ProfileScreen(app.repo) }
+            composable("profile") {
+                ProfileScreen(app.repo) {
+                    app.workout.discard()
+                    nav.navigate("onboarding") { popUpTo(0) }
+                }
+            }
             composable("build") { BuildPromptScreen(app.repo, nav) }
             composable("followup") { FollowUpScreen(app.repo, nav) }
             composable("import") { ImportScreen(app.repo, nav) }

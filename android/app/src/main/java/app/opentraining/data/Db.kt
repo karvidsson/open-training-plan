@@ -121,6 +121,12 @@ interface PlanDao {
     @Query("DELETE FROM plans")
     suspend fun clear()
 
+    @Query("DELETE FROM plans WHERE planId = :planId")
+    suspend fun deletePlan(planId: String)
+
+    @Query("UPDATE plans SET active = (rowId = (SELECT rowId FROM plans ORDER BY importedAt DESC, rowId DESC LIMIT 1))")
+    suspend fun activateLatest()
+
     @Insert
     suspend fun insertAll(rows: List<PlanRow>)
 }

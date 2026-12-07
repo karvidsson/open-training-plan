@@ -1,5 +1,7 @@
 package app.opentraining.ui
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
     val scope = rememberCoroutineScope()
     val active by app.repo.activePlan.collectAsState(initial = null)
     val states by app.repo.states.collectAsState(initial = emptyMap())
+    var confirmDelete by remember { mutableStateOf(false) }
     val versions by remember(active?.plan?.id) { active?.plan?.id?.let { app.repo.versions(it) } ?: flowOf(emptyList()) }.collectAsState(initial = emptyList())
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -90,6 +93,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                 SecondaryButton("Share plan JSON", Icons.Filled.Share) {
                     scope.launch { app.repo.exportPlan()?.let { ctx.shareText(it, "${a.plan.name}.json") } }
                 }
+                SecondaryButton("Delete programme", Icons.Filled.Delete) { confirmDelete = true }
             }
             if (versions.size > 1) {
                 SectionLabel("Versions")
@@ -117,6 +121,23 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    val a = active
+    if (confirmDelete && a != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${a.plan.name}?") },
+            text = { Text("All versions of this programme are removed. Your logged sessions and progress stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    if (app.workout.draft.value != null) app.workout.discard()
+                    scope.launch { app.repo.deletePlan(a.plan.id) }
+                }) { Text("Delete", color = C.accent) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel", color = C.muted) } },
+        )
     }
 }
 
