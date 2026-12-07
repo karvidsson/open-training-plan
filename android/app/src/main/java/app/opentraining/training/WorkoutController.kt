@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -39,7 +40,12 @@ data class DraftExercise(
     val sets: List<DraftSet>,
     /** What was lifted last time, per set ("27.5 × 8"), for the set table. */
     val lastTime: List<String?> = emptyList(),
-)
+    /** Seconds per set for a timed exercise (a hold); its sets then log reps = 1 for "done". */
+    val durationS: Int? = null,
+) {
+    /** What one set asks for: "8" or "30 s". */
+    val target: String get() = durationS?.let { "$it s" } ?: "$targetReps"
+}
 
 @Serializable
 data class WorkoutDraft(
@@ -88,6 +94,17 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         runCatching { repo.json.decodeFromString(WorkoutDraft.serializer(), it) }.getOrNull()
     }
 
+    init {
+        // Drafts saved before 0.2.0 have no hold durations: fill them from the plan once, so a 30 s hold doesn't read "1".
+        if (_draft.value?.exercises?.any { it.durationS == null } == true) scope.launch {
+            val plan = runCatching { repo.activePlan.first() }.getOrNull()?.plan ?: return@launch
+            val d = _draft.value ?: return@launch
+            val session = plan.session(d.sessionKey)?.takeIf { plan.id == d.planId } ?: return@launch
+            val filled = d.exercises.map { e -> if (e.durationS == null) e.copy(durationS = session.exercises.getOrNull(e.index)?.durationS) else e }
+            if (filled != d.exercises) update { it.copy(exercises = filled) }
+        }
+    }
+
     private fun update(f: (WorkoutDraft) -> WorkoutDraft) {
         val d = _draft.value ?: return
         val n = f(d)
@@ -108,7 +125,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 val weight = st?.weight ?: e.weight
                 val top = e.repsMax ?: e.reps
                 val reps = if (e.progression?.type == "double") (st?.reps ?: e.reps).coerceIn(e.reps, top) else e.reps
-                DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() })
+                DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() }, durationS = e.durationS)
             },
             warmupClosed = session.warmup.isEmpty(),
         )

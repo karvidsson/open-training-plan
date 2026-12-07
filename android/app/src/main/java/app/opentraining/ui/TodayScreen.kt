@@ -234,7 +234,7 @@ private fun InProgress(app: OpenTrainingApp, nav: NavController, d: app.opentrai
         d.current?.let { ci ->
             val e = d.exercises[ci]
             val si = e.sets.indexOfFirst { it.reps == null }
-            Text("Next: ${e.name}, set ${si + 1} of ${e.sets.size} · ${e.targetReps}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}", style = Body)
+            Text("Next: ${e.name}, set ${si + 1} of ${e.sets.size} · ${e.target}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}", style = Body)
         }
         Spacer(Modifier.height(12.dp))
         SetProgress(d.doneSets, d.totalSets)

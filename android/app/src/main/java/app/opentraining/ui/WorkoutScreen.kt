@@ -238,6 +238,10 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
 
 private fun doneSummary(de: DraftExercise, units: String): String {
     val w = de.sets.firstNotNullOfOrNull { it.weight }
+    if (de.durationS != null) {
+        val held = de.sets.count { (it.reps ?: 0) > 0 }
+        return (w?.let { "${formatWeight(it)} $units · " } ?: "") + "$held of ${de.sets.size} × ${de.durationS} s"
+    }
     val reps = de.sets.joinToString(", ") { it.reps?.toString() ?: "–" }
     val all = de.sets.all { (it.reps ?: 0) >= de.targetReps }
     return (w?.let { "${formatWeight(it)} $units × " } ?: "") + reps + if (all) " · all reps hit" else ""
@@ -299,7 +303,7 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
         )
         Text(bits.joinToString(" · "), style = Support.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))
         e.notes?.let { Text(it, style = Support, modifier = Modifier.padding(top = 4.dp)) }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SET", style = Label, modifier = Modifier.width(44.dp))
             Text("LAST TIME", style = Label, modifier = Modifier.weight(1f))
             Text(units.uppercase(), style = Label, modifier = Modifier.width(76.dp), textAlign = TextAlign.Center)
@@ -313,13 +317,13 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     .then(if (isNext) Modifier.border(2.dp, C.accent, RoundedCornerShape(16.dp)) else Modifier)
-                    .padding(horizontal = if (isNext) 6.dp else 0.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(32.dp).background(if (done) C.okSoft else C.surface2, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                     Text("${si + 1}", color = if (done) C.ok else C.muted, fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.width(if (isNext) 6.dp else 12.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(de.lastTime.getOrNull(si) ?: "–", style = Support.copy(fontSize = 15.sp), modifier = Modifier.weight(1f), maxLines = 1)
                 val w = if (done) s.weight else de.weight
                 Box(Modifier.width(76.dp).heightIn(min = 52.dp).background(if (isNext) C.surface2 else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onEdit(si) },
@@ -329,7 +333,7 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.width(64.dp).heightIn(min = 52.dp).background(if (isNext) C.surface2 else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onEdit(si) },
                     contentAlignment = Alignment.Center) {
-                    Text("${s.reps ?: de.targetReps}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                    Text(if (de.durationS != null) (if (done && s.reps == 0) "0" else "${de.durationS}") else "${s.reps ?: de.targetReps}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                         color = if (done && s.reps!! < de.targetReps) C.warn else C.text)
                 }
                 Spacer(Modifier.width(10.dp))
@@ -407,7 +411,7 @@ private fun RestPanel(d: WorkoutDraft, r: app.opentraining.training.Countdown, n
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("REST", style = Label.copy(color = C.accentText, fontSize = 14.sp), modifier = Modifier.weight(1f))
             r.next?.let { n -> d.exercises.getOrNull(n.exercise)?.let { e ->
-                Text("Next: set ${n.set + 1} of ${e.sets.size} · ${e.targetReps}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}",
+                Text("Next: set ${n.set + 1} of ${e.sets.size} · ${e.target}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}",
                     style = Support.copy(fontSize = 15.sp), maxLines = 1)
             } }
         }
@@ -472,7 +476,7 @@ private fun EditSetSheet(de: DraftExercise, si: Int, units: String, step: Double
         Text("Weight", style = Support, modifier = Modifier.padding(bottom = 8.dp))
         Stepper(w?.let { formatWeight(it) } ?: "–", if (w == null) "bodyweight" else "$units · ±${formatWeight(step)}",
             { w = w?.let { (it - step).coerceAtLeast(0.0) } }, { w = (w ?: 0.0) + step })
-        Text("Reps done", style = Support, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        Text(if (de.durationS != null) "Holds of ${de.durationS} s done" else "Reps done", style = Support, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         Stepper("$reps", "planned ${de.targetReps}", { reps = (reps - 1).coerceAtLeast(0) }, { reps += 1 })
         if (later.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

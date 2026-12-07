@@ -84,7 +84,7 @@ class RestService : Service() {
         val left = r?.remainingS() ?: 0
         val next = r?.next?.let { n -> d?.exercises?.getOrNull(n.exercise)?.let { e ->
             val w = e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""
-            "Next: ${e.name}, set ${n.set + 1} of ${e.sets.size} · ${e.targetReps}$w"
+            "Next: ${e.name}, set ${n.set + 1} of ${e.sets.size} · ${e.target}$w"
         } } ?: "Rest"
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_WORKOUT).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),

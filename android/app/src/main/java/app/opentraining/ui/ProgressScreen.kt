@@ -71,6 +71,9 @@ private const val WEEK = 7L * 24 * 3600 * 1000
 
 private fun weightReps(sets: List<SetRow>, units: String?): String {
     val w = sets.firstNotNullOfOrNull { it.weight }
+    sets.firstNotNullOfOrNull { it.durationS }?.let { d ->
+        return (w?.let { "${formatWeight(it)}${units?.let { u -> " $u" } ?: ""} · " } ?: "") + "${sets.count { (it.reps ?: 0) > 0 }} × $d s"
+    }
     val reps = sets.joinToString(", ") { it.reps?.toString() ?: "–" }
     return (w?.let { "${formatWeight(it)}${units?.let { u -> " $u" } ?: ""} × " } ?: "") + reps
 }
