@@ -56,7 +56,7 @@ fun BuildPromptScreen(repo: Repository, nav: NavController) {
         Toggle("goal", "Goal", p.goal.ifBlank { "not given" }),
         Toggle("ag", "Age · Gender", "${p.age.ifBlank { "-" }} · ${p.gender.ifBlank { "-" }}"),
         Toggle("hw", "Height · Weight", "${p.height.ifBlank { "-" }} ${p.heightUnit} · ${p.weight.ifBlank { "-" }} ${p.units}"),
-        Toggle("de", "Days · Equipment", "${p.daysPerWeek.ifBlank { "-" }} days · ${p.equipment.ifBlank { "-" }}"),
+        Toggle("de", "Days · Equipment", "${if (p.daysPerWeek.isBlank()) "days not given" else "${p.daysPerWeek} days"} · ${p.equipment.ifBlank { "equipment not given" }}"),
         Toggle("inj", "Injuries", p.injuries.ifBlank { "none given" }),
         Toggle("lifts", "Recent lifts", known),
     )
@@ -168,7 +168,7 @@ private fun PromptActions(prompt: String, nav: NavController) {
 private fun PromptPreview(prompt: String) {
     Text("Exactly what is copied", style = Small, modifier = Modifier.padding(bottom = 6.dp))
     Card(color = C.surface) {
-        Text(prompt.let { if (it.length > 4000) it.take(4000) + "\n..." else it }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = C.muted,
+        Text(prompt.let { if (it.length > 4000) it.take(4000) + "\n..." else it }, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp, color = C.muted,
             modifier = Modifier.heightIn(max = 2000.dp))
     }
     Spacer(Modifier.height(24.dp))

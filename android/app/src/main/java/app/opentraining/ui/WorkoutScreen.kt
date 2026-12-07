@@ -86,15 +86,17 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
     var askWeights by remember { mutableStateOf(true) }
     var confirmDiscard by remember { mutableStateOf(false) }
     val now = ticker()
+    // Leave only once, however many paths (finish, discard, undo) ask for it.
+    val leave = { if (nav.currentDestination?.route == "workout") nav.popBackStack() }
 
     summary?.let { s ->
-        SummaryDialog(s, onUndo = { scope.launch { app.repo.undoProgression(s.workoutId); summary = null; nav.popBackStack() } }) {
+        SummaryDialog(s, onUndo = { scope.launch { app.repo.undoProgression(s.workoutId); summary = null; leave() } }) {
             summary = null
-            nav.popBackStack()
+            leave()
         }
     }
     val d = draft ?: run {
-        if (summary == null) LaunchedEffect(Unit) { nav.popBackStack() }
+        if (summary == null) LaunchedEffect(Unit) { leave() }
         return
     }
     val a = active ?: return
@@ -104,7 +106,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.KeyboardArrowDown, "Minimise", tint = C.muted) }
+                IconButton(onClick = { leave() }) { Icon(Icons.Filled.KeyboardArrowDown, "Minimise", tint = C.muted) }
                 Text("Session ${d.sessionKey} · ${d.sessionName}", style = H2.copy(fontSize = 17.sp), modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val el = ((System.currentTimeMillis() - d.startedAt) / 1000).toInt() + (now and 0).toInt()

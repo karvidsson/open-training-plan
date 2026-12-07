@@ -13,7 +13,7 @@ Ask ChatGPT, Claude, Gemini or any other assistant for a plan, paste the result 
 | `spec/catalogue/exercises.json` | Stable exercise ids |
 | `spec/prompts/` | Copy-paste prompts: build a plan, injury, new goal, too easy, fewer days, review |
 | `spec/examples/` | A plan and its injury revision |
-| `android/` | Open Training, the reference Android app (in progress) |
+| `android/` | Open Training, the reference Android app (Kotlin, Compose, fully local) |
 
 ## A plan in one glance
 

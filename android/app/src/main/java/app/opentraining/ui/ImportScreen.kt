@@ -1,5 +1,6 @@
 package app.opentraining.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -174,7 +175,7 @@ fun ImportScreen(repo: Repository, nav: NavController) {
                                 Text(t, style = Small.copy(color = if (e.weight == null && e.isWeighted) C.accent else C.muted))
                             }
                             if (e.weight == null && e.isWeighted) {
-                                Flag(st?.weight?.let { "Weight not given. Last time: ${formatWeight(it)} ${plan.units}" }
+                                Flag(st?.weight?.let { "Weight not given; keeps your current ${formatWeight(it)} ${plan.units}." }
                                     ?: "Weight not given: you set it on the first session.")
                             }
                             if (e.exerciseId == null) {
@@ -210,11 +211,10 @@ fun ImportScreen(repo: Repository, nav: NavController) {
 @Composable
 private fun Flag(text: String?) {
     if (text == null) return
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp)
-            .then(Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Tag(text, color = C.text, bg = C.accentSoft)
-    }
+    Text(
+        text, style = Small.copy(color = C.text),
+        modifier = Modifier.padding(top = 6.dp).fillMaxWidth()
+            .background(C.accentSoft, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }

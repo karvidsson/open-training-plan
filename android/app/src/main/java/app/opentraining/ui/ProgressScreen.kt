@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -91,7 +93,7 @@ fun ProgressScreen(repo: Repository) {
         val st = key?.let { states[it] }
         val withWeight = runs.filter { it.top != null }
         val best = runs.mapNotNull { it.best }.maxByOrNull { Progression.e1rm(it.weight!!, it.reps!!) }
-        Row(horizontalArrangement = gap) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gap) {
             val first = withWeight.firstOrNull()?.top
             Stat("Working weight", st?.weight?.let { "${formatWeight(it)} $units" } ?: "–",
                 if (first != null && st?.weight != null && st.weight != first) "%+.1f since start".format(st.weight - first) else null, Modifier.weight(1f))
@@ -175,7 +177,7 @@ private fun History(repo: Repository, workouts: List<WorkoutRow>, sets: Map<Long
 
 @Composable
 private fun Stat(label: String, value: String, sub: String?, modifier: Modifier) {
-    Column(modifier.background(C.surface, RoundedCornerShape(14.dp)).padding(12.dp)) {
+    Column(modifier.fillMaxHeight().background(C.surface, RoundedCornerShape(14.dp)).padding(12.dp)) {
         Text(label, style = Small.copy(fontSize = 12.sp))
         Text(value, style = H2.copy(fontSize = 18.sp), maxLines = 1)
         if (sub != null) Text(sub, style = Small.copy(fontSize = 12.sp, color = C.ok))
@@ -184,8 +186,9 @@ private fun Stat(label: String, value: String, sub: String?, modifier: Modifier)
 
 @Composable
 private fun LineChart(values: List<Double>) {
-    val min = values.min()
-    val max = values.max()
+    // A flat line sits in the middle with some room above and below.
+    val min = values.min().let { if (values.max() > it) it else it - 2.5 }
+    val max = values.max().let { if (it > values.min()) it else it + 2.5 }
     Row {
         Column(Modifier.height(160.dp).padding(end = 8.dp)) {
             Text(formatWeight(max), style = Small.copy(fontSize = 11.sp))
