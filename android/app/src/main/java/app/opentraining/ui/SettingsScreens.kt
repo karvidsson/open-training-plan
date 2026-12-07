@@ -52,6 +52,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** A picked file's name. The picker's URI ends in a document id ("11"), not the name, so ask the provider. */
+private fun android.content.Context.displayName(uri: android.net.Uri): String? = runCatching {
+    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull()
+
 private fun backupName() = "open-training-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.json"
 
 /** Launches "save a backup" with the system file picker, then records it. */
@@ -63,10 +68,7 @@ private fun rememberBackupSaver(app: OpenTrainingApp, onSaved: () -> Unit = {}):
         if (uri != null) scope.launch {
             val text = app.repo.backup()
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            // The picker's URI ends in a document id ("11"), not the file name: ask the provider for the name.
-            val name = runCatching {
-                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: backupName()
+            val name = ctx.displayName(uri) ?: backupName()
             app.repo.settings.lastBackup = "${System.currentTimeMillis()}|$name|${text.length}"
             Toast.makeText(ctx, "Backup saved", Toast.LENGTH_SHORT).show()
             onSaved()
@@ -184,7 +186,7 @@ fun BackupScreen(app: OpenTrainingApp, nav: NavController) {
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            if (text != null) pending = (uri.lastPathSegment?.substringAfterLast('/') ?: "backup") to text
+            if (text != null) pending = (ctx.displayName(uri) ?: "This backup") to text
         }
     }
     Column(Modifier.fillMaxSize()) {
