@@ -88,8 +88,22 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Text(a.plan.name, style = Headline)
             val w = weekState(a, workouts)
-            Text(listOfNotNull("Version ${a.plan.version}", a.plan.createdBy?.let { "from $it" }, "week ${weekOf(a)}${a.plan.weeks?.let { " of $it" } ?: ""}")
-                .joinToString(" · "), style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+            // A revision stays marked as new for a week: a badge, and "new" on exercises the previous version didn't have.
+            val prev = versions.filter { it.version < a.plan.version }.maxByOrNull { it.version }
+            val fresh = prev != null && System.currentTimeMillis() - a.row.importedAt < 7L * 24 * 3600 * 1000
+            val prevKeys = remember(prev?.rowId, fresh) {
+                if (!fresh) emptySet() else (prev?.let { OtpParser.parse(it.json) } as? ImportResult.Ok)?.plan?.sessions
+                    ?.flatMap { ps -> ps.exercises.map { app.repo.exerciseKey(it) } }?.toSet() ?: emptySet()
+            }
+            Row(Modifier.padding(top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (fresh) {
+                    Text("VERSION ${a.plan.version} · NEW", style = Label.copy(color = C.accentText),
+                        modifier = Modifier.background(C.accentSoft, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
+                    Spacer(Modifier.width(10.dp))
+                }
+                Text(listOfNotNull(if (fresh) null else "Version ${a.plan.version}", a.plan.createdBy?.let { "from $it" }, "week ${weekOf(a)}${a.plan.weeks?.let { " of $it" } ?: ""}")
+                    .joinToString(" · "), style = Support.copy(fontSize = 16.sp))
+            }
             val dayText = when {
                 a.plan.schedule.size == 7 -> Schedule.dayNames(a.plan.schedule.withIndex().filter { it.value != "rest" }.map { it.index })
                 a.plan.schedule.isNotEmpty() -> "${a.plan.schedule.size}-day cycle"
@@ -115,7 +129,12 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                 Text(listOfNotNull(if (s.warmup.isNotEmpty()) "Warm-up ${warmupMinutes(s)} min" else null, "${s.exercises.size} exercises", "≈ ${estMinutes(s)} min")
                     .joinToString(" · "), style = Support, modifier = Modifier.padding(bottom = 4.dp))
                 SessionList(s, { states[app.repo.exerciseKey(it)] }, a.plan.units, warmup = false,
-                    extra = { e -> e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p -> "+${formatWeight(p.add!!)} ${a.plan.units} when all reps hit" } },
+                    extra = { e ->
+                        listOfNotNull(
+                            e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p -> "+${formatWeight(p.add!!)} ${a.plan.units} when all reps hit" },
+                            "new".takeIf { prevKeys.isNotEmpty() && app.repo.exerciseKey(e) !in prevKeys },
+                        ).joinToString(" · ").ifEmpty { null }
+                    },
                 ) { e ->
                     IconButton(onClick = {
                         val v = e.video

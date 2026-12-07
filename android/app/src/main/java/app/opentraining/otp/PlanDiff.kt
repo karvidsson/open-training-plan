@@ -28,14 +28,14 @@ object PlanDiff {
     private fun exerciseKey(e: Exercise) = e.exerciseId ?: Catalogue.slug(e.name)
 
     fun prescription(e: Exercise, units: String): String = buildString {
-        append(e.sets).append('×')
-        if (e.durationS != null) append(e.durationS).append('s')
+        append(e.sets).append(" × ")
+        if (e.durationS != null) append(e.durationS).append(" s")
         else {
             append(e.reps)
-            if (e.repsMax != null && e.repsMax != e.reps) append('-').append(e.repsMax)
+            if (e.repsMax != null && e.repsMax != e.reps) append('–').append(e.repsMax)
         }
         if (e.perSide) append(" each side")
-        if (e.weight != null) append(' ').append(formatWeight(e.weight)).append(' ').append(units)
+        if (e.weight != null) append(" · ").append(formatWeight(e.weight)).append(' ').append(units)
     }
 }
 
