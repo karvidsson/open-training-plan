@@ -134,8 +134,8 @@ fun ImportScreen(app: OpenTrainingApp, nav: NavController) {
             Dock {
                 Btn("Copy fix prompt", Kind.Primary, Icons.Filled.ContentCopy) { ctx.copy("Fix prompt", r.fixPrompt) }
                 Row(horizontalArrangement = gap) {
-                    Btn("Share", Kind.Secondary, Icons.Filled.Share, Modifier.weight(1f)) { ctx.shareText(r.fixPrompt) }
-                    Btn("Paste new reply", Kind.Secondary, Icons.Filled.ContentPaste, Modifier.weight(1f)) {
+                    Btn("Share", Kind.Secondary, Icons.Filled.Share, Modifier.weight(0.8f)) { ctx.shareText(r.fixPrompt) }
+                    Btn("Paste new reply", Kind.Secondary, Icons.Filled.ContentPaste, Modifier.weight(1.2f)) {
                         val clip = ctx.clipboardText()
                         if (!clip.isNullOrBlank() && clip != r.fixPrompt) { text = clip; result = OtpParser.parse(clip) } else { result = null; text = "" }
                     }
@@ -176,7 +176,7 @@ private fun ReviewPlan(app: OpenTrainingApp, nav: NavController, r: ImportResult
                         Text("No weekly schedule in this plan. Which days do you train?", style = Body.copy(fontWeight = FontWeight.Medium))
                     }
                     Spacer(Modifier.height(12.dp))
-                    DayPicker(days, days.sorted().withIndex().associate { (i, d) -> d to (i % plan.sessions.size) + 1 }) { days = it }
+                    DayPicker(days, dayNumbers(plan, days)) { days = it }
                 }
                 Spacer(Modifier.height(16.dp))
             }

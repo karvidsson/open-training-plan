@@ -171,7 +171,8 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
             Text("Training days", style = H2.copy(fontSize = 24.sp))
             Text("Each training day takes the next session in order. Missed one? The schedule moves along from whatever you do.", style = Support.copy(fontSize = 16.sp),
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-            DayPicker(days) { days = it }
+            val runs = workouts.filter { it.planId == a.plan.id }.sortedByDescending { it.finishedAt }
+            DayPicker(days, dayNumbers(a.plan, days, runs.firstOrNull()?.sessionKey, runs.firstOrNull()?.let { isToday(it.finishedAt) } == true)) { days = it }
             Spacer(Modifier.height(20.dp))
             Btn("Save days", Kind.Primary, enabled = days.isNotEmpty()) { scope.launch { app.repo.setDays(a.plan.id, days.sorted()) }; editDays = false }
         }

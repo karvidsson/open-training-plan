@@ -160,6 +160,12 @@ fun WeekStrip(keys: List<String?>, plan: Plan, today: Int, done: Set<Int>, modif
 }
 
 /** Seven toggles for picking training days. */
+/** Session day numbers for chosen training days, as Today will run them: from today onwards, continuing after [lastKey]. */
+fun dayNumbers(plan: Plan, days: Set<Int>, lastKey: String? = null, doneToday: Boolean = false): Map<Int, Int> {
+    val keys = app.opentraining.training.Schedule.week(plan.sessions.map { it.key }, emptyList(), days.sorted(), todayIndex(), 0, lastKey, doneToday)
+    return days.mapNotNull { d -> keys[d]?.let { k -> d to plan.sessions.indexOfFirst { it.key == k } + 1 } }.toMap()
+}
+
 @Composable
 fun DayPicker(days: Set<Int>, numbers: Map<Int, Int> = emptyMap(), onChange: (Set<Int>) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
