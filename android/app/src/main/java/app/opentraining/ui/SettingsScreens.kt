@@ -93,7 +93,7 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
             SectionLabel("You", Modifier.padding(top = 0.dp))
             Card(padding = 0.dp) {
                 ListRow("Profile and goal", p?.let { listOfNotNull(it.age.ifBlank { null }, it.height.ifBlank { null }?.let { h -> "$h ${it.heightUnit}" },
-                    it.weight.ifBlank { null }?.let { w -> "$w ${it.units}" }, it.goal.ifBlank { null }?.take(24)).joinToString(" · ").ifBlank { "Not filled in" } },
+                    it.weight.ifBlank { null }?.let { w -> "$w ${it.units}" }, it.goal.ifBlank { null }).joinToString(" · ").ifBlank { "Not filled in" } },
                     Icons.Filled.PersonOutline, onClick = { nav.navigate("profile") })
             }
             SectionLabel("Workout")

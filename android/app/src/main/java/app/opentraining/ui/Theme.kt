@@ -276,7 +276,7 @@ fun ListRow(title: String, subtitle: String? = null, icon: ImageVector? = null, 
         if (icon != null) { Icon(icon, null, tint = if (titleColor == C.text) C.muted else titleColor, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = Body.copy(fontSize = 17.sp, color = titleColor))
-            if (subtitle != null) Text(subtitle, style = Support)
+            if (subtitle != null) Text(subtitle, style = Support, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         when {
             trailing != null -> trailing()
