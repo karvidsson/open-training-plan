@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.opentraining.data.Repository
+import app.opentraining.data.convertWeight
+import app.opentraining.data.weightIn
 import app.opentraining.data.SetWithDate
 import app.opentraining.data.WorkoutRow
 import app.opentraining.otp.formatWeight
@@ -91,23 +93,26 @@ fun ProgressScreen(repo: Repository) {
         Spacer(Modifier.height(12.dp))
         val units = runs.lastOrNull()?.units ?: "kg"
         val st = key?.let { states[it] }
-        val withWeight = runs.filter { it.top != null }
-        val best = runs.mapNotNull { it.best }.maxByOrNull { Progression.e1rm(it.weight!!, it.reps!!) }
+        val working = st?.weightIn(units)
+        val weights = runs.mapNotNull { r -> r.top?.let { convertWeight(it, r.units, units) } }
+        val best = runs.mapNotNull { it.best }.mapNotNull { set ->
+            convertWeight(set.weight!!, set.units, units)?.let { set to it }
+        }.maxByOrNull { (set, weight) -> Progression.e1rm(weight, set.reps!!) }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gap) {
-            val first = withWeight.firstOrNull()?.top
-            Stat("Working weight", st?.weight?.let { "${formatWeight(it)} $units" } ?: "–",
-                if (first != null && st?.weight != null && st.weight != first) "%+.1f since start".format(st.weight - first) else null, Modifier.weight(1f))
-            Stat("Best set", best?.let { "${formatWeight(it.weight!!)} × ${it.reps}" } ?: "–",
-                best?.let { dayFmt.format(Date(it.finishedAt)) }, Modifier.weight(1f))
-            Stat("Est. 1RM", best?.let { "${formatWeight(Progression.round(Progression.e1rm(it.weight!!, it.reps!!), units))} $units" } ?: "–",
+            val first = weights.firstOrNull()
+            Stat("Working weight", working?.let { "${formatWeight(it)} $units" } ?: "–",
+                if (first != null && working != null && working != first) "%+.1f since start".format(working - first) else null, Modifier.weight(1f))
+            Stat("Best set", best?.let { (set, weight) -> "${formatWeight(weight)} $units × ${set.reps}" } ?: "–",
+                best?.let { dayFmt.format(Date(it.first.finishedAt)) }, Modifier.weight(1f))
+            Stat("Est. 1RM", best?.let { (set, weight) -> "${formatWeight(Progression.round(Progression.e1rm(weight, set.reps!!), units))} $units" } ?: "–",
                 null, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         Card {
             Text("Heaviest set per session", style = Small)
             Spacer(Modifier.height(8.dp))
-            if (withWeight.size < 2) Text(if (withWeight.isEmpty()) "No weights logged for this exercise." else "One session so far; the line starts with the next.", style = Small, modifier = Modifier.padding(vertical = 24.dp))
-            else LineChart(withWeight.map { it.top!! })
+            if (weights.size < 2) Text(if (weights.isEmpty()) "No weights logged for this exercise." else "One session so far; the line starts with the next.", style = Small, modifier = Modifier.padding(vertical = 24.dp))
+            else LineChart(weights)
         }
 
         SectionLabel("Recent sessions")
@@ -130,7 +135,7 @@ fun ProgressScreen(repo: Repository) {
 private fun setsText(sets: List<SetWithDate>): String {
     val w = sets.firstNotNullOfOrNull { it.weight }
     val reps = sets.joinToString(", ") { it.reps?.toString() ?: "–" }
-    return if (w != null) "${formatWeight(w)} × $reps" else reps
+    return if (w != null) "${formatWeight(w)} ${sets.first().units} × $reps" else reps
 }
 
 @Composable

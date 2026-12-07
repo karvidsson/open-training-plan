@@ -13,6 +13,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -40,6 +42,8 @@ data class ExerciseStateRow(
     val reps: Int?,
     val failStreak: Int,
     val updatedAt: Long,
+    /** Null for old targets whose original unit cannot be established. */
+    val weightUnits: String? = null,
 )
 
 /** One finished run of a session: a snapshot, so history stays true when the plan changes. */
@@ -223,14 +227,22 @@ interface WorkoutDao {
     }
 }
 
-@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 1, exportSchema = true)
+@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 2, exportSchema = true)
 abstract class AppDb : RoomDatabase() {
     abstract fun plans(): PlanDao
     abstract fun states(): StateDao
     abstract fun workouts(): WorkoutDao
 
     companion object {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercise_state ADD COLUMN weightUnits TEXT")
+            }
+        }
+
         fun open(context: Context): AppDb =
-            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").build()
+            Room.databaseBuilder(context, AppDb::class.java, "open-training.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

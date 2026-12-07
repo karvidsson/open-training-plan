@@ -99,7 +99,7 @@ class Repository(private val context: Context) {
      * Save an imported plan and make it active. A weight written in the plan becomes the
      * exercise's next target (the app exports current weights into every follow-up
      * prompt, so a different number coming back is a deliberate change). Exercises
-     * without a weight keep whatever the user last lifted.
+     * without a weight keep the saved target in its original unit.
      */
     suspend fun savePlan(result: ImportResult.Ok) {
         val plan = result.plan
@@ -112,9 +112,11 @@ class Repository(private val context: Context) {
                 val key = exerciseKey(e)
                 val old = db.states().get(key)
                 if (old == null) {
-                    db.states().upsert(ExerciseStateRow(key, e.name, e.weight, e.reps, 0, now))
-                } else if (e.weight != null && e.weight != old.weight) {
-                    db.states().upsert(old.copy(weight = e.weight, failStreak = 0, updatedAt = now))
+                    db.states().upsert(ExerciseStateRow(key, e.name, null, e.reps, 0, now)
+                        .withImportedWeight(e.weight, plan.units, now))
+                } else {
+                    val updated = old.withImportedWeight(e.weight, plan.units, now)
+                    if (updated != old) db.states().upsert(updated)
                 }
             }
         }
@@ -122,23 +124,25 @@ class Repository(private val context: Context) {
 
     val states: Flow<Map<String, ExerciseStateRow>> = db.states().all().map { l -> l.associateBy { it.key } }
 
-    suspend fun setWeight(key: String, name: String, weight: Double?, reps: Int) {
+    suspend fun setWeight(key: String, name: String, weight: Double?, reps: Int, units: String) {
         val old = db.states().get(key)
-        db.states().upsert((old ?: ExerciseStateRow(key, name, null, reps, 0, 0)).copy(weight = weight, updatedAt = System.currentTimeMillis()))
+        db.states().upsert((old ?: ExerciseStateRow(key, name, null, reps, 0, 0)).copy(weight = weight, weightUnits = units.takeIf { weight != null }, updatedAt = System.currentTimeMillis()))
     }
 
     /** The active plan as OTP JSON with current working weights written in. */
     suspend fun exportPlan(): String? {
         val a = activePlanNow() ?: return null
         val states = db.states().allNow().associateBy { it.key }
-        return PlanJson.document(PlanJson.withCurrentWeights(a.raw) { id, name -> states[catalogue.keyFor(id, name)]?.weight })
+        return PlanJson.document(PlanJson.withCurrentWeights(a.raw) { id, name -> states[catalogue.keyFor(id, name)]?.weightIn(a.plan.units) })
     }
 
     // --- prompt inputs -------------------------------------------------------
 
     suspend fun knownWeights(units: String): String {
-        val list = db.states().allNow().filter { it.weight != null }
-        return if (list.isEmpty()) "none yet" else list.joinToString("; ") { "${it.name} ${formatWeight(it.weight!!)} $units" }
+        val list = db.states().allNow().mapNotNull { state ->
+            state.weightIn(units)?.let { "${state.name} ${formatWeight(it)} $units" }
+        }
+        return if (list.isEmpty()) "none yet" else list.joinToString("; ")
     }
 
     /** Recent runs as plain text, for "Export for AI" and the review prompt. */

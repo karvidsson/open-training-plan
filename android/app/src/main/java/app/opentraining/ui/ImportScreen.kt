@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.opentraining.data.Repository
+import app.opentraining.data.weightIn
 import app.opentraining.otp.ImportResult
 import app.opentraining.otp.OtpParser
 import app.opentraining.otp.PlanDiff
@@ -175,8 +176,12 @@ fun ImportScreen(repo: Repository, nav: NavController) {
                                 Text(t, style = Small.copy(color = if (e.weight == null && e.isWeighted) C.accent else C.muted))
                             }
                             if (e.weight == null && e.isWeighted) {
-                                Flag(st?.weight?.let { "Weight not given; keeps your current ${formatWeight(it)} ${plan.units}." }
-                                    ?: "Weight not given: you set it on the first session.")
+                                val saved = st?.weightIn(plan.units)
+                                Flag(when {
+                                    saved != null -> "Weight not given; keeps your current ${formatWeight(saved)} ${plan.units}."
+                                    st?.weight != null -> "The saved weight has no known unit. Confirm a weight in your first session."
+                                    else -> "Weight not given: you set it on the first session."
+                                })
                             }
                             if (e.exerciseId == null) {
                                 val m = repo.catalogue.match(e.name)

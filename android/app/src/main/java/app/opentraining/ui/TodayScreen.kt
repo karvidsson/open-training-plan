@@ -43,6 +43,7 @@ import androidx.navigation.NavController
 import app.opentraining.OpenTrainingApp
 import app.opentraining.data.ActivePlan
 import app.opentraining.data.ExerciseStateRow
+import app.opentraining.data.weightIn
 import app.opentraining.otp.Exercise
 import app.opentraining.otp.Item
 import app.opentraining.otp.Session
@@ -72,7 +73,7 @@ fun targetText(e: Exercise, st: ExerciseStateRow?, units: String): String = buil
         if (e.repsMax != null && e.progression?.type != "double") append('-').append(e.repsMax)
     }
     if (e.perSide) append(" each side")
-    val w = st?.weight ?: e.weight
+    val w = st?.weightIn(units) ?: e.weight
     if (w != null) append("  ").append(formatWeight(w)).append(' ').append(units)
     else if (e.isWeighted) append("  weight?")
 }

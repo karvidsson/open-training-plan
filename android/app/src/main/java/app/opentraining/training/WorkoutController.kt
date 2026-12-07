@@ -10,6 +10,7 @@ import androidx.room.withTransaction
 import app.opentraining.data.ActivePlan
 import app.opentraining.data.ExerciseStateRow
 import app.opentraining.data.Repository
+import app.opentraining.data.weightIn
 import app.opentraining.data.SetRow
 import app.opentraining.data.WorkoutRow
 import app.opentraining.otp.Session
@@ -92,7 +93,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
             exercises = session.exercises.mapIndexed { i, e ->
                 val key = repo.exerciseKey(e)
                 val st = states[key]
-                val weight = st?.weight ?: e.weight
+                val weight = st?.weightIn(active.plan.units) ?: e.weight
                 val top = e.repsMax ?: e.reps
                 val reps = if (e.progression?.type == "double") (st?.reps ?: e.reps).coerceIn(e.reps, top) else e.reps
                 DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() })
@@ -179,10 +180,12 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 val old = db.states().get(de.key)
                 old?.let { before += it }
                 val usedWeight = de.sets.firstNotNullOfOrNull { s -> s.weight.takeIf { s.reps != null } } ?: de.weight
-                val out = Progression.next(ex, Target(old?.weight ?: de.weight, de.targetReps, old?.failStreak ?: de.failStreak),
+                val out = Progression.next(ex, Target(old?.weightIn(d.units) ?: de.weight, de.targetReps, old?.failStreak ?: de.failStreak),
                     Performance(usedWeight, de.sets.map { it.reps }), d.units)
                 out.summary?.let { lines += it }
-                newStates += ExerciseStateRow(de.key, de.name, out.next.weight, out.next.reps, out.next.failStreak, now)
+                val legacyWeight = old?.takeIf { it.weightUnits == null }?.weight
+                newStates += ExerciseStateRow(de.key, de.name, out.next.weight ?: legacyWeight,
+                    out.next.reps, out.next.failStreak, now, d.units.takeIf { out.next.weight != null })
             }
             db.states().upsertAll(newStates)
             val wid = db.workouts().insert(WorkoutRow(
