@@ -1,0 +1,230 @@
+package app.opentraining.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/** Every imported plan version. Exactly one row is active: the plan Today trains from. */
+@Serializable
+@Entity(tableName = "plans", indices = [Index("planId")])
+data class PlanRow(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val planId: String,
+    val version: Int,
+    val name: String,
+    /** The full OTP document as text, exactly as imported. */
+    val json: String,
+    val importedAt: Long,
+    val active: Boolean,
+)
+
+/** The next target per exercise, shared by every session and plan version it appears in. */
+@Serializable
+@Entity(tableName = "exercise_state")
+data class ExerciseStateRow(
+    @PrimaryKey val key: String,
+    val name: String,
+    val weight: Double?,
+    val reps: Int?,
+    val failStreak: Int,
+    val updatedAt: Long,
+)
+
+/** One finished run of a session: a snapshot, so history stays true when the plan changes. */
+@Serializable
+@Entity(tableName = "workouts")
+data class WorkoutRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val planId: String,
+    val planVersion: Int,
+    val sessionKey: String,
+    val sessionName: String,
+    val units: String,
+    val startedAt: Long,
+    val finishedAt: Long,
+    val warmupDone: Int,
+    val warmupTotal: Int,
+    /** Progression messages shown at the end of the run, one per line. */
+    val changes: String,
+    /** JSON list of the exercise_state rows before this run, for undo. */
+    val undo: String?,
+)
+
+@Serializable
+@Entity(tableName = "sets", indices = [Index("workoutId"), Index("exerciseKey")])
+data class SetRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workoutId: Long,
+    val exerciseKey: String,
+    val exerciseName: String,
+    val exerciseOrder: Int,
+    val setIndex: Int,
+    val targetReps: Int,
+    /** Null when the set was not done. */
+    val reps: Int?,
+    val weight: Double?,
+    val durationS: Int?,
+)
+
+data class SetWithDate(
+    val workoutId: Long,
+    val finishedAt: Long,
+    val sessionName: String,
+    val units: String,
+    val exerciseKey: String,
+    val exerciseName: String,
+    val setIndex: Int,
+    val reps: Int?,
+    val weight: Double?,
+)
+
+data class ExerciseSummary(val exerciseKey: String, val exerciseName: String, val last: Long)
+
+@Dao
+interface PlanDao {
+    @Query("SELECT * FROM plans WHERE active = 1 LIMIT 1")
+    fun active(): Flow<PlanRow?>
+
+    @Query("SELECT * FROM plans WHERE active = 1 LIMIT 1")
+    suspend fun activeNow(): PlanRow?
+
+    @Query("SELECT * FROM plans WHERE planId = :planId ORDER BY version DESC, importedAt DESC")
+    fun versions(planId: String): Flow<List<PlanRow>>
+
+    @Query("SELECT MIN(importedAt) FROM plans WHERE planId = :planId")
+    suspend fun firstImport(planId: String): Long?
+
+    @Query("UPDATE plans SET active = 0")
+    suspend fun deactivateAll()
+
+    @Query("UPDATE plans SET active = (rowId = :rowId)")
+    suspend fun activate(rowId: Long)
+
+    @Insert
+    suspend fun insert(row: PlanRow): Long
+
+    @Query("SELECT * FROM plans")
+    suspend fun all(): List<PlanRow>
+
+    @Query("DELETE FROM plans")
+    suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(rows: List<PlanRow>)
+}
+
+@Dao
+interface StateDao {
+    @Query("SELECT * FROM exercise_state")
+    fun all(): Flow<List<ExerciseStateRow>>
+
+    @Query("SELECT * FROM exercise_state")
+    suspend fun allNow(): List<ExerciseStateRow>
+
+    @Query("SELECT * FROM exercise_state WHERE `key` = :key")
+    suspend fun get(key: String): ExerciseStateRow?
+
+    @Upsert
+    suspend fun upsert(row: ExerciseStateRow)
+
+    @Upsert
+    suspend fun upsertAll(rows: List<ExerciseStateRow>)
+
+    @Query("DELETE FROM exercise_state WHERE `key` = :key")
+    suspend fun delete(key: String)
+
+    @Query("DELETE FROM exercise_state")
+    suspend fun clear()
+}
+
+@Dao
+interface WorkoutDao {
+    @Insert
+    suspend fun insert(row: WorkoutRow): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSets(rows: List<SetRow>)
+
+    @Query("SELECT * FROM workouts ORDER BY finishedAt DESC")
+    fun recent(): Flow<List<WorkoutRow>>
+
+    @Query("SELECT * FROM workouts ORDER BY finishedAt DESC LIMIT :limit")
+    suspend fun recentNow(limit: Int): List<WorkoutRow>
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    suspend fun get(id: Long): WorkoutRow?
+
+    @Query("SELECT * FROM sets WHERE workoutId = :id ORDER BY exerciseOrder, setIndex")
+    suspend fun sets(id: Long): List<SetRow>
+
+    @Query("SELECT * FROM sets ORDER BY workoutId, exerciseOrder, setIndex")
+    fun allSets(): Flow<List<SetRow>>
+
+    @Query(
+        """SELECT s.workoutId, w.finishedAt, w.sessionName, w.units, s.exerciseKey, s.exerciseName, s.setIndex, s.reps, s.weight
+           FROM sets s JOIN workouts w ON w.id = s.workoutId
+           WHERE s.exerciseKey = :key ORDER BY w.finishedAt, s.setIndex"""
+    )
+    fun setsFor(key: String): Flow<List<SetWithDate>>
+
+    @Query(
+        """SELECT s.exerciseKey, s.exerciseName, MAX(w.finishedAt) AS last
+           FROM sets s JOIN workouts w ON w.id = s.workoutId
+           WHERE s.reps IS NOT NULL GROUP BY s.exerciseKey ORDER BY last DESC"""
+    )
+    fun exercises(): Flow<List<ExerciseSummary>>
+
+    @Query("UPDATE workouts SET undo = NULL, changes = :changes WHERE id = :id")
+    suspend fun markUndone(id: Long, changes: String)
+
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM sets WHERE workoutId = :id")
+    suspend fun deleteSets(id: Long)
+
+    @Query("SELECT * FROM workouts")
+    suspend fun allWorkouts(): List<WorkoutRow>
+
+    @Query("SELECT * FROM sets")
+    suspend fun allSetsNow(): List<SetRow>
+
+    @Query("DELETE FROM workouts")
+    suspend fun clearWorkouts()
+
+    @Query("DELETE FROM sets")
+    suspend fun clearSets()
+
+    @Insert
+    suspend fun insertWorkouts(rows: List<WorkoutRow>)
+
+    @Transaction
+    suspend fun deleteWorkout(id: Long) {
+        deleteSets(id)
+        delete(id)
+    }
+}
+
+@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 1, exportSchema = true)
+abstract class AppDb : RoomDatabase() {
+    abstract fun plans(): PlanDao
+    abstract fun states(): StateDao
+    abstract fun workouts(): WorkoutDao
+
+    companion object {
+        fun open(context: Context): AppDb =
+            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").build()
+    }
+}

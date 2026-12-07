@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class app.opentraining.**$$serializer { *; }
+-keepclassmembers class app.opentraining.** { *** Companion; }
+-keepclasseswithmembers class app.opentraining.** { kotlinx.serialization.KSerializer serializer(...); }
