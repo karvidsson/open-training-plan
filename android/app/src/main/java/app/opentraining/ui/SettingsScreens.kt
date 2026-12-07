@@ -63,7 +63,10 @@ private fun rememberBackupSaver(app: OpenTrainingApp, onSaved: () -> Unit = {}):
         if (uri != null) scope.launch {
             val text = app.repo.backup()
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: backupName()
+            // The picker's URI ends in a document id ("11"), not the file name: ask the provider for the name.
+            val name = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: backupName()
             app.repo.settings.lastBackup = "${System.currentTimeMillis()}|$name|${text.length}"
             Toast.makeText(ctx, "Backup saved", Toast.LENGTH_SHORT).show()
             onSaved()
