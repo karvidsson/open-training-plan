@@ -52,7 +52,8 @@ fun UpdateCard() {
     val s by Updater.state.collectAsState()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { Updater.resume(ctx) }
     val (title, sub) = when (val st = s) {
-        is UpdateState.Available -> "Update available: v${Updater.currentVersion} → ${st.release.tag}" to "Tap to download and install"
+        is UpdateState.Available -> "Update available: v${Updater.currentVersion} → ${st.release.tag}" to
+            ("Tap to download and install" + if (st.release.apkSize > 0) " (%.1f MB)".format(st.release.apkSize / 1e6) else "")
         is UpdateState.Downloading -> "Downloading ${st.release.tag}" to "${st.percent} %"
         is UpdateState.Ready -> "Ready to install ${st.release.tag}" to
             (if (st.needsPermission) "Allow \"Install unknown apps\" for Open Training, then come back" else "Tap to open the installer")
