@@ -233,8 +233,10 @@ class Repository(private val context: Context) {
         val w = db.workouts().get(workoutId) ?: return
         val snapshot = w.undo ?: return
         val rows = json.decodeFromString(ListSerializer(ExerciseStateRow.serializer()), snapshot)
+        // A first-time weight goes back to the weight used in this workout, not to blank.
+        val used = db.workouts().sets(workoutId).filter { (it.reps ?: 0) > 0 && it.weight != null }.groupBy { it.exerciseKey }.mapValues { e -> e.value.maxOf { it.weight!! } }
         db.withTransaction {
-            rows.forEach { db.states().upsert(it) }
+            rows.forEach { r -> db.states().upsert(if (r.weight == null && used[r.key] != null) r.copy(weight = used[r.key]) else r) }
             db.workouts().markUndone(workoutId, "Progression undone; targets are as before this session.")
         }
     }

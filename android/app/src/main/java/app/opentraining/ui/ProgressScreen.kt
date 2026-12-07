@@ -313,7 +313,9 @@ fun ExerciseScreen(app: OpenTrainingApp, nav: NavController, key: String) {
             Row(Modifier.padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile(best?.let { "${formatWeight(it.weight!!)} × ${it.reps}" } ?: "–", "best set", Modifier.weight(1f).fillMaxHeight())
                 StatTile(best?.let { "${formatWeight(Progression.round(Progression.e1rm(it.weight!!, it.reps!!), units))} $units" } ?: "–", "est. 1RM", Modifier.weight(1f).fillMaxHeight())
-                StatTile(states[key]?.weight?.let { "${formatWeight(it)} $units" } ?: "–", "next target", Modifier.weight(1f).fillMaxHeight())
+                // Reps only when they are what moves (double progression): "15 kg × 9"; a weight increase reads "32.5 kg".
+                StatTile(states[key]?.let { st -> st.weight?.let { "${formatWeight(it)} $units" + (st.reps?.takeIf { r -> r != best?.reps }?.let { r -> " × $r" } ?: "") } } ?: "–",
+                    "next target", Modifier.weight(1f).fillMaxHeight())
             }
             Card(Modifier.padding(top = 12.dp), padding = 4.dp) {
                 var maxSoFar = 0.0
@@ -415,6 +417,9 @@ fun SessionDetailScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
     val sets by remember(id) { app.repo.watchSets(id) }.collectAsState(initial = emptyList())
     val workouts by app.repo.workouts.collectAsState(initial = emptyList())
     val allSets by app.repo.allSets.collectAsState(initial = emptyList())
+    val states by app.repo.states.collectAsState(initial = emptyMap())
+    var before by remember { mutableStateOf<Map<String, ExerciseStateRow>>(emptyMap()) }
+    LaunchedEffect(id, w?.undo) { before = app.repo.targetsBefore(id) }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val wk = w ?: return
@@ -445,13 +450,16 @@ fun SessionDetailScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
                 }
             }
             wk.feel?.let { f -> Text("Felt " + (feels.firstOrNull { it.first == f }?.second?.lowercase() ?: f), style = Support, modifier = Modifier.padding(top = 12.dp)) }
-            val lines = wk.changes.lines().filter { it.isNotBlank() }
             val latest = workouts.firstOrNull()?.id == wk.id
+            // The latest workout's changes can still be undone one by one on its summary: show what is still in force.
+            val live = if (latest && wk.undo != null) targetChanges(before, states, sets, wk.units).map { "${it.name}: ${it.text}" } else null
+            val stays = wk.changes.lines().filter { it.isNotBlank() && !it.contains("->") }
+            val lines = live?.let { it + stays } ?: wk.changes.lines().filter { it.isNotBlank() }
             if (lines.isNotEmpty()) {
                 Card(Modifier.padding(top = 12.dp), color = C.accentSoft) {
                     Text(if (wk.undo != null) "Targets this workout changed" else "Targets", style = Body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(bottom = 6.dp))
                     lines.forEach { Text(it.replace(" -> ", " → ").replace(" next time", ""), style = Body.copy(fontSize = 15.sp), modifier = Modifier.padding(vertical = 2.dp)) }
-                    if (wk.undo != null && latest && lines.any { it.contains("->") }) Text("Undo these changes", color = C.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    if (wk.undo != null && latest && !live.isNullOrEmpty()) Text("Undo these changes", color = C.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 10.dp).clickable { scope.launch { app.repo.undoProgression(id) } })
                 }
             }
