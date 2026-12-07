@@ -139,11 +139,8 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         val restS = ex.restS ?: 90
         if (restS <= 0) return
         val d = _draft.value ?: return
-        val nextLabel = run {
-            val left = d.exercises[ei].sets.indexOfFirst { it.reps == null }
-            if (left >= 0) "next: ${ex.name} set ${left + 1}"
-            else d.exercises.drop(ei + 1).firstOrNull { e -> e.sets.any { it.reps == null } }?.let { "next: ${it.name}" } ?: "last set done"
-        }
+        // No rest once every set of the session is done: the next step is the cool-down or Finish.
+        val nextLabel = restLabel(d, ei, ex.name) ?: run { stopRest(); return }
         val c = Countdown("rest", nextLabel, restS, SystemClock.elapsedRealtime() + restS * 1000L)
         _rest.value = c
         restJob?.cancel()
@@ -216,6 +213,15 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         } else context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
     }
+}
+
+/** What the rest timer says comes next, or null when no set is left anywhere in the session. */
+internal fun restLabel(d: WorkoutDraft, ei: Int, name: String): String? {
+    val left = d.exercises[ei].sets.indexOfFirst { it.reps == null }
+    if (left >= 0) return "next: $name set ${left + 1}"
+    val later = d.exercises.drop(ei + 1).firstOrNull { e -> e.sets.any { it.reps == null } }
+        ?: d.exercises.take(ei).firstOrNull { e -> e.sets.any { it.reps == null } }
+    return later?.let { "next: ${it.name}" }
 }
 
 private fun <T> List<T>.replace(i: Int, f: (T) -> T): List<T> = mapIndexed { j, v -> if (j == i) f(v) else v }
