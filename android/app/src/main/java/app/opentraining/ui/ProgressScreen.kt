@@ -200,13 +200,16 @@ fun ProgressScreen(app: OpenTrainingApp, nav: NavController) {
             val a = active
             val planned = a?.let { weekState(it, ws).plannedThisWeek } ?: 3
             val weekStart = startOfWeek()
-            val counts = (3 downTo 0).map { i -> val from = weekStart - i * WEEK; ws.count { it.finishedAt >= from && it.finishedAt < from + WEEK } }
+            // Only weeks since training began count: a plan imported this week is not "0 of 9".
+            val since = listOfNotNull(a?.startedAt, ws.minOfOrNull { it.finishedAt }).minOrNull() ?: weekStart
+            val past = (3 downTo 1).count { i -> weekStart - i * WEEK + WEEK > since }
+            val counts = (past downTo 0).map { i -> val from = weekStart - i * WEEK; ws.count { it.finishedAt >= from && it.finishedAt < from + WEEK } }
             var streak = 0
             for (c in counts.dropLast(1).reversed()) if (c >= planned) streak++ else break
             Card {
-                Text("${counts.dropLast(1).sum()} of ${planned * 3} planned sessions", style = H2)
-                Text("Last 3 weeks${if (streak > 0) " · $streak-week streak" else ""}", style = Support)
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (past == 0) "${counts.last()} of $planned planned sessions" else "${counts.dropLast(1).sum()} of ${planned * past} planned sessions", style = H2)
+                Text(when (past) { 0 -> "This week"; 1 -> "Last week"; else -> "Last $past weeks" } + if (streak > 0) " · $streak-week streak" else "", style = Support)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = if (past == 0) Arrangement.Start else Arrangement.SpaceBetween) {
                     counts.forEachIndexed { i, c ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -214,7 +217,7 @@ fun ProgressScreen(app: OpenTrainingApp, nav: NavController) {
                                     Box(Modifier.size(16.dp, 32.dp).background(if (j < c) C.accentText else C.surface3, RoundedCornerShape(5.dp)))
                                 }
                             }
-                            Text(if (i == 3) "This wk" else shortFmt.format(Date(weekStart - (3 - i) * WEEK)), style = Support.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
+                            Text(if (i == past) "This wk" else shortFmt.format(Date(weekStart - (past - i) * WEEK)), style = Support.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
                         }
                     }
                 }
@@ -230,7 +233,7 @@ fun ProgressScreen(app: OpenTrainingApp, nav: NavController) {
                     Row(Modifier.fillMaxWidth().clickable { nav.navigate("exercise/${android.net.Uri.encode(e.exerciseKey)}") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(e.exerciseName, style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
-                            Text(st?.weight?.let { "${formatWeight(it)} $units next" } ?: "bodyweight", style = Support)
+                            Text(st?.weight?.let { w -> "${formatWeight(w)} $units" + (st.reps?.let { " × $it" } ?: "") + " next" } ?: "bodyweight", style = Support)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Sparkline(runs, Modifier.size(88.dp, 32.dp))
