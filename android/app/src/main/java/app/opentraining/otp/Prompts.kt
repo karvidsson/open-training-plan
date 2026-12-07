@@ -1,6 +1,6 @@
 package app.opentraining.otp
 
-/** The copy-paste prompts from spec/prompts/*.md, filled in by the app. */
+/** The copy-paste prompts from spec/prompts, filled in by the app. */
 object Prompts {
     /** Follow-up kinds, in the order the app offers them; file name in spec/prompts and a title. */
     val followUps = listOf(

@@ -90,7 +90,7 @@ data class SetWithDate(
     val weight: Double?,
 )
 
-data class ExerciseSummary(val exerciseKey: String, val exerciseName: String, val last: Long)
+data class ExerciseSummary(val exerciseKey: String, val exerciseName: String, val lastAt: Long)
 
 @Dao
 interface PlanDao {
@@ -180,9 +180,9 @@ interface WorkoutDao {
     fun setsFor(key: String): Flow<List<SetWithDate>>
 
     @Query(
-        """SELECT s.exerciseKey, s.exerciseName, MAX(w.finishedAt) AS last
+        """SELECT s.exerciseKey, s.exerciseName, MAX(w.finishedAt) AS lastAt
            FROM sets s JOIN workouts w ON w.id = s.workoutId
-           WHERE s.reps IS NOT NULL GROUP BY s.exerciseKey ORDER BY last DESC"""
+           WHERE s.reps IS NOT NULL GROUP BY s.exerciseKey ORDER BY lastAt DESC"""
     )
     fun exercises(): Flow<List<ExerciseSummary>>
 

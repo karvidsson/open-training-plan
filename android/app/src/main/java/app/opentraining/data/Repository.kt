@@ -146,8 +146,9 @@ class Repository(private val context: Context) {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
         val workouts = db.workouts().recentNow(limit)
         if (workouts.isEmpty()) return "no sessions logged yet"
+        val setsBy = workouts.associate { it.id to db.workouts().sets(it.id) }
         return workouts.reversed().joinToString("\n") { w ->
-            val sets = db.workouts().sets(w.id).groupBy { it.exerciseOrder }
+            val sets = setsBy.getValue(w.id).groupBy { it.exerciseOrder }
             val body = sets.values.joinToString("; ") { s ->
                 val first = s.first()
                 val reps = s.joinToString(",") { it.reps?.toString() ?: "-" }
