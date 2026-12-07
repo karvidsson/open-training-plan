@@ -75,14 +75,17 @@ private fun weightReps(sets: List<SetRow>, units: String?): String {
     return (w?.let { "${formatWeight(it)}${units?.let { u -> " $u" } ?: ""} × " } ?: "") + reps
 }
 
-/** What changed for next time, per exercise: the snapshot before the workout against the targets now. */
-private data class TargetChange(val key: String, val name: String, val text: String)
+/** What changed for next time, per exercise: the snapshot before the workout against the targets now.
+ *  A first-time weight has no target before, so the weight used in this workout stands in for it. */
+private data class TargetChange(val key: String, val name: String, val text: String, val firstWeight: Double? = null)
 
-private fun targetChanges(before: Map<String, ExerciseStateRow>, now: Map<String, ExerciseStateRow>, units: String): List<TargetChange> =
+private fun targetChanges(before: Map<String, ExerciseStateRow>, now: Map<String, ExerciseStateRow>, sets: List<SetRow>, units: String): List<TargetChange> =
     before.values.mapNotNull { b ->
         val n = now[b.key] ?: return@mapNotNull null
+        val used = if (b.weight == null) sets.filter { it.exerciseKey == b.key && (it.reps ?: 0) > 0 }.mapNotNull { it.weight }.maxOrNull() else null
+        val was = b.weight ?: used
         when {
-            n.weight != b.weight && b.weight != null && n.weight != null -> TargetChange(b.key, b.name, "${formatWeight(b.weight)} → ${formatWeight(n.weight)} $units")
+            n.weight != was && was != null && n.weight != null -> TargetChange(b.key, b.name, "${formatWeight(was)} → ${formatWeight(n.weight)} $units", used)
             n.reps != b.reps && b.reps != null && n.reps != null -> TargetChange(b.key, b.name, "${b.reps} → ${n.reps} reps")
             else -> null
         }
@@ -103,7 +106,7 @@ fun FinishSummaryScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
     val done = { nav.navigate("today") { popUpTo("today") { inclusive = true } } }
     val wk = w ?: return
     val bests = Stats.newBests(wk, workouts, allSets)
-    val changes = targetChanges(before, states, wk.units)
+    val changes = targetChanges(before, states, sets, wk.units)
     val stays = wk.changes.lines().filter { it.isNotBlank() && !it.contains("->") }
 
     Column(Modifier.fillMaxSize()) {
@@ -142,7 +145,7 @@ fun FinishSummaryScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
                                 Text(c.name, style = Body.copy(fontSize = 17.sp))
                                 Text(c.text, style = Support.copy(color = C.ok, fontSize = 15.sp))
                             }
-                            Row(Modifier.heightIn(min = 48.dp).background(C.surface2, RoundedCornerShape(50)).clickable { scope.launch { app.repo.undoTarget(id, c.key) } }
+                            Row(Modifier.heightIn(min = 48.dp).background(C.surface2, RoundedCornerShape(50)).clickable { scope.launch { app.repo.undoTarget(id, c.key, c.firstWeight) } }
                                 .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.AutoMirrored.Filled.Undo, null, tint = C.text, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))

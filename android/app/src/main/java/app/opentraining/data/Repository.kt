@@ -167,10 +167,11 @@ class Repository(private val context: Context) {
     fun watchSets(id: Long) = db.workouts().watchSets(id)
 
     /** Undo one exercise's target change from a workout: its target goes back to what it was before. */
-    suspend fun undoTarget(workoutId: Long, key: String) {
+    /** Puts one exercise's target back as it was before the workout. A first-time weight goes back to the weight used, not to blank. */
+    suspend fun undoTarget(workoutId: Long, key: String, firstWeight: Double? = null) {
         val snapshot = db.workouts().get(workoutId)?.undo ?: return
         val rows = json.decodeFromString(ListSerializer(ExerciseStateRow.serializer()), snapshot)
-        rows.firstOrNull { it.key == key }?.let { db.states().upsert(it) }
+        rows.firstOrNull { it.key == key }?.let { db.states().upsert(if (it.weight == null && firstWeight != null) it.copy(weight = firstWeight) else it) }
     }
 
     /** The before-snapshot of a workout's targets, keyed by exercise. Empty once undone. */
