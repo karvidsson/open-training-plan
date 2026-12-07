@@ -69,3 +69,13 @@ class UpdateLogicTest {
         assertFalse(UpdateLogic.verify("abd".byteInputStream(), abc))
     }
 }
+
+class ReleaseNotesTest {
+    @org.junit.Test fun listItems() = org.junit.Assert.assertEquals(listOf("Rest timer on the lock screen", "Bigger buttons"),
+        UpdateLogic.notes("## What's new\n- Rest timer on the lock screen\n- Bigger buttons\n"))
+
+    @org.junit.Test fun oneLine() = org.junit.Assert.assertEquals(listOf("New design", "rest timer on the lock screen"),
+        UpdateLogic.notes("New design; rest timer on the lock screen."))
+
+    @org.junit.Test fun empty() = org.junit.Assert.assertEquals(emptyList<String>(), UpdateLogic.notes(null))
+}

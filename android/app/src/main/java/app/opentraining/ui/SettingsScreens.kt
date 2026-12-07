@@ -41,7 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import app.opentraining.BuildConfig
 import app.opentraining.OpenTrainingApp
+import app.opentraining.update.UPDATES_AVAILABLE
+import app.opentraining.update.updateStatus
 import app.opentraining.data.Backup
 import app.opentraining.otp.YouTube
 import kotlinx.coroutines.launch
@@ -117,8 +120,8 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
             }
             SectionLabel("App")
             Card(padding = 0.dp) {
-                if (app.opentraining.update.UPDATES_AVAILABLE) {
-                    ListRow("Updates", "v${app.opentraining.BuildConfig.VERSION_NAME} · ${app.opentraining.update.updateStatus()}", Icons.Filled.Download) { nav.navigate("updates") }
+                if (UPDATES_AVAILABLE) {
+                    ListRow("Updates", "v${BuildConfig.VERSION_NAME} · ${updateStatus()}", Icons.Filled.Download) { nav.navigate("updates") }
                     RowDivider()
                 }
                 ListRow("About Open Training Plan (OTP)", icon = Icons.Filled.Info) { ctx.openUrl("https://github.com/karvidsson/open-training-plan") }
@@ -127,7 +130,7 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
             Card(padding = 0.dp) {
                 ListRow("Reset app", "Deletes plans, history and profile", Icons.Filled.DeleteForever, titleColor = C.danger, chevron = false) { confirmReset = true }
             }
-            Text(if (app.opentraining.update.UPDATES_AVAILABLE) "Everything lives on this phone. The app goes online only to check GitHub for updates, and you can turn that off."
+            Text(if (UPDATES_AVAILABLE) "Everything lives on this phone. The app goes online only to check GitHub for updates, and you can turn that off."
                 else "Everything lives on this phone. This version has no internet permission.", style = Support, modifier = Modifier.padding(vertical = 16.dp))
         }
     }

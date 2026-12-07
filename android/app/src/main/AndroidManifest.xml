@@ -3,6 +3,11 @@
 
     <!-- No INTERNET permission: everything stays on the phone. Videos and searches open in other apps. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Rest timer: an ongoing notification that keeps counting with the screen off. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".OpenTrainingApp"
@@ -32,5 +37,13 @@
                 <data android:mimeType="application/json" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".training.RestService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Rest timer between sets: an ongoing countdown with Skip, and a vibration when the rest ends." />
+        </service>
     </application>
 </manifest>

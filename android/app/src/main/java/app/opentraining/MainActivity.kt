@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.QueryStats
@@ -83,6 +84,7 @@ import app.opentraining.ui.TodayScreen
 import app.opentraining.ui.VersionsScreen
 import app.opentraining.ui.WorkoutScreen
 import app.opentraining.ui.ticker
+import app.opentraining.update.UpdatesScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import android.graphics.Color as AColor
@@ -172,7 +174,7 @@ private fun AppNav(app: OpenTrainingApp) {
             composable("settings") { SettingsScreen(app, nav) }
             composable("profile") { ProfileEditScreen(app.repo, nav) }
             composable("backup") { BackupScreen(app, nav) }
-            composable("updates") { app.opentraining.update.UpdatesScreen { nav.popBackStack() } }
+            composable("updates") { UpdatesScreen { nav.popBackStack() } }
             composable("versions") { VersionsScreen(app, nav) }
             composable("compare/{rowId}", listOf(navArgument("rowId") { type = NavType.LongType })) { CompareScreen(app, nav, it.arguments!!.getLong("rowId")) }
             composable("exercise/{key}", listOf(navArgument("key") { type = NavType.StringType })) { ExerciseScreen(app, nav, it.arguments!!.getString("key")!!) }
@@ -180,6 +182,7 @@ private fun AppNav(app: OpenTrainingApp) {
             composable("session/{id}", listOf(navArgument("id") { type = NavType.LongType })) { SessionDetailScreen(app, nav, it.arguments!!.getLong("id")) }
         }
         val onTab = route in tabs.map { it.route } || route == "exercise/{key}" || route == "history" || route == "session/{id}" || route == "versions"
+        SnackHost()
         if (onTab && draft != null) MiniBar(app) { nav.navigate("workout") }
         if (onTab) BottomBar(nav, route)
     }
@@ -267,5 +270,24 @@ private fun BottomBar(nav: NavHostController, route: String?) {
                 ),
             )
         }
+    }
+}
+
+/** Snackbar with an optional action, e.g. "Saved as version 3 · Undo". Disappears after a few seconds. */
+@Composable
+private fun SnackHost() {
+    val m by app.opentraining.ui.Snack.msg.collectAsState()
+    val scope = rememberCoroutineScope()
+    val msg = m ?: return
+    LaunchedEffect(msg) { kotlinx.coroutines.delay(6000); if (app.opentraining.ui.Snack.msg.value === msg) app.opentraining.ui.Snack.msg.value = null }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(C.text, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.CheckCircleOutline, null, tint = androidx.compose.ui.graphics.Color(0xFF15803D), modifier = Modifier.size(20.dp))
+        Text(msg.text, color = C.bg, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp))
+        if (msg.action != null) Text(msg.action, color = androidx.compose.ui.graphics.Color(0xFFC2410C), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable { app.opentraining.ui.Snack.msg.value = null; scope.launch { msg.onAction?.invoke() } }.padding(12.dp))
     }
 }

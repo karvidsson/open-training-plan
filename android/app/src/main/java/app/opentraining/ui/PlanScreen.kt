@@ -51,6 +51,7 @@ import app.opentraining.otp.ImportResult
 import app.opentraining.otp.OtpParser
 import app.opentraining.otp.RevisionDiff
 import app.opentraining.otp.YouTube
+import app.opentraining.otp.formatWeight
 import app.opentraining.training.Schedule
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -114,7 +115,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                 Text(listOfNotNull(if (s.warmup.isNotEmpty()) "Warm-up ${warmupMinutes(s)} min" else null, "${s.exercises.size} exercises", "≈ ${estMinutes(s)} min")
                     .joinToString(" · "), style = Support, modifier = Modifier.padding(bottom = 4.dp))
                 SessionList(s, { states[app.repo.exerciseKey(it)] }, a.plan.units, warmup = false,
-                    extra = { e -> e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p -> "+${app.opentraining.otp.formatWeight(p.add!!)} ${a.plan.units} when all reps hit" } },
+                    extra = { e -> e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p -> "+${formatWeight(p.add!!)} ${a.plan.units} when all reps hit" } },
                 ) { e ->
                     IconButton(onClick = {
                         val v = e.video
