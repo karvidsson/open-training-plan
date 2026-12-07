@@ -155,7 +155,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
                 d.exercises.take(2).forEachIndexed { i, de -> Collapsed(i + 1, de, session.exercises.getOrNull(de.index), units, false) { } }
                 if (d.exercises.size > 2) Text("+ ${d.exercises.size - 2} more exercises", style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(4.dp))
             } else {
-                if (session.warmup.isNotEmpty()) DoneRow("Warm-up", "${d.warmupDone.count { it }} of ${d.warmupDone.size}")
+                if (session.warmup.isNotEmpty()) DoneRow("Warm-up", d.warmupDone.count { it }.let { n -> if (n == 0) "Skipped" else "$n of ${d.warmupDone.size}" })
                 d.exercises.forEachIndexed { ei, de ->
                     val e = session.exercises.getOrNull(de.index) ?: return@forEachIndexed
                     val done = de.sets.all { it.reps != null }
@@ -222,7 +222,13 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
 
     video?.let { e -> VideoSheet(e) { video = null } }
 
-    if (confirmFinish) {
+    if (confirmFinish && d.doneSets == 0) {
+        // Nothing to save: an empty workout would count as a session done and move the schedule along.
+        ConfirmDialog("No sets logged yet", "Log at least one set to save this workout, or discard it.", onDismiss = { confirmFinish = false }) {
+            Btn("Keep going", Kind.Primary) { confirmFinish = false }
+            Btn("Discard workout", Kind.Danger) { confirmFinish = false; app.workout.discard() }
+        }
+    } else if (confirmFinish) {
         val left = d.totalSets - d.doneSets
         ConfirmDialog(
             if (left > 0) "Finish with $left set${if (left == 1) "" else "s"} left?" else "Finish workout?",

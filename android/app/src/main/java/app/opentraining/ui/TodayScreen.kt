@@ -238,7 +238,7 @@ private fun InProgress(app: OpenTrainingApp, nav: NavController, d: app.opentrai
         }
         Spacer(Modifier.height(12.dp))
         SetProgress(d.doneSets, d.totalSets)
-        Text("${d.doneSets} of ${d.totalSets} sets${if (d.warmupClosed && d.warmupDone.isNotEmpty()) " · warm-up done" else ""}",
+        Text("${d.doneSets} of ${d.totalSets} sets${if (d.warmupClosed && d.warmupDone.isNotEmpty()) (if (d.warmupDone.none { it }) " · warm-up skipped" else " · warm-up done") else ""}",
             style = Support.copy(color = C.accentText), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
         Btn("Resume workout", Kind.Primary, Icons.Filled.PlayArrow) { nav.navigate("workout") }
     }

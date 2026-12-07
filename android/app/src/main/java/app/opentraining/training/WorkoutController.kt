@@ -234,6 +234,8 @@ class WorkoutController(private val context: Context, private val repo: Reposito
     /** Save the run, apply each exercise's progression rule, and return the new workout's id. */
     suspend fun finish(active: ActivePlan): Long? {
         val d = _draft.value ?: return null
+        // Nothing logged: nothing to save. Saving would count an empty session as done and move the schedule along.
+        if (d.doneSets == 0) { discard(); return null }
         val session = active.plan.session(d.sessionKey)
         val now = System.currentTimeMillis()
         val db = repo.db
