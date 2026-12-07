@@ -13,6 +13,7 @@ import app.opentraining.data.Repository
 import app.opentraining.data.SetRow
 import app.opentraining.data.WorkoutRow
 import app.opentraining.otp.Session
+import app.opentraining.otp.formatWeight
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,10 +33,12 @@ data class DraftExercise(
     val name: String,
     val targetReps: Int,
     val weight: Double?,
-    /** The plan expects a weight but nobody knows it yet: ask before the first set. */
+    /** The plan expects a weight but nobody knows it yet: ask just before the first set. */
     val weightUnknown: Boolean,
     val failStreak: Int,
     val sets: List<DraftSet>,
+    /** What was lifted last time, per set ("27.5 × 8"), for the set table. */
+    val lastTime: List<String?> = emptyList(),
 )
 
 @Serializable
@@ -50,14 +53,23 @@ data class WorkoutDraft(
     val warmupDone: List<Boolean>,
     val cooldownDone: List<Boolean>,
     val exercises: List<DraftExercise>,
-)
-
-/** A running countdown: a rest between sets, or a timed warm-up item. */
-data class Countdown(val id: String, val label: String, val totalS: Int, val endsAt: Long) {
-    fun remainingS(now: Long = SystemClock.elapsedRealtime()) = ((endsAt - now + 999) / 1000).toInt().coerceAtLeast(0)
+    /** The warm-up was finished or skipped; main sets are showing. */
+    val warmupClosed: Boolean = false,
+    /** The exercise the user opened by hand, if any; otherwise the first with sets left. */
+    val focus: Int? = null,
+) {
+    val totalSets get() = exercises.sumOf { it.sets.size }
+    val doneSets get() = exercises.sumOf { e -> e.sets.count { it.reps != null } }
+    val allDone get() = exercises.all { e -> e.sets.all { it.reps != null } }
+    /** The open exercise: the user's pick while it has sets left, else the first with sets left. */
+    val current: Int? get() = focus?.takeIf { f -> exercises.getOrNull(f)?.sets?.any { it.reps == null } == true }
+        ?: exercises.indexOfFirst { e -> e.sets.any { it.reps == null } }.takeIf { it >= 0 }
 }
 
-data class FinishSummary(val workoutId: Long, val lines: List<String>)
+/** A running countdown: a rest between sets, or a timed warm-up item. Paused when [pausedLeft] is set. */
+data class Countdown(val id: String, val label: String, val totalS: Int, val endsAt: Long, val pausedLeft: Int? = null, val next: SetRef? = null) {
+    fun remainingS(now: Long = SystemClock.elapsedRealtime()) = pausedLeft ?: ((endsAt - now + 999) / 1000).toInt().coerceAtLeast(0)
+}
 
 /** The workout in progress. Saved on every change so a killed app resumes where it was. */
 class WorkoutController(private val context: Context, private val repo: Repository, private val scope: CoroutineScope) {
@@ -84,6 +96,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
     }
 
     fun start(active: ActivePlan, session: Session, states: Map<String, ExerciseStateRow>) {
+        stopRest(); stopItemTimer()
         val d = WorkoutDraft(
             planRowId = active.row.rowId, planId = active.plan.id, planVersion = active.plan.version,
             sessionKey = session.key, sessionName = session.name, units = active.plan.units,
@@ -97,9 +110,17 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 val reps = if (e.progression?.type == "double") (st?.reps ?: e.reps).coerceIn(e.reps, top) else e.reps
                 DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() })
             },
+            warmupClosed = session.warmup.isEmpty(),
         )
         _draft.value = d
         repo.putPrefsString("draft", repo.json.encodeToString(WorkoutDraft.serializer(), d))
+        // Fill in "last time" without holding up the start.
+        scope.launch {
+            val last = d.exercises.associate { de ->
+                de.key to repo.db.workouts().lastSets(de.key).map { s -> s.reps?.let { r -> (s.weight?.let { "${formatWeight(it)} × " } ?: "") + r } }
+            }
+            update { cur -> cur.copy(exercises = cur.exercises.map { it.copy(lastTime = last[it.key].orEmpty()) }) }
+        }
     }
 
     fun discard() {
@@ -108,25 +129,34 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         stopRest(); stopItemTimer()
     }
 
-    /** Tap: done at target. Tap again: one rep fewer, down to 0. Once more: back to not done. */
-    fun tapSet(session: Session, ei: Int, si: Int) {
+    fun closeWarmup() { stopItemTimer(); update { it.copy(warmupClosed = true) } }
+
+    fun focus(ei: Int) = update { it.copy(focus = ei) }
+
+    /** Log a set as planned (target reps at today's weight), then rest unless it was the last set. */
+    fun logSet(session: Session, ei: Int, si: Int) {
         val d = _draft.value ?: return
         val ex = d.exercises[ei]
-        val set = ex.sets[si]
-        val next = when {
-            set.reps == null -> DraftSet(ex.targetReps, ex.weight)
-            set.reps > 0 -> set.copy(reps = set.reps - 1)
-            else -> DraftSet()
+        update { it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { DraftSet(ex.targetReps, ex.weight) }) }) }
+        startRest(session, ei)
+    }
+
+    /** Save a set from the stepper sheet. With [carry], sets not yet done follow the new weight. */
+    fun saveSet(session: Session, ei: Int, si: Int, reps: Int, weight: Double?, carry: Boolean) {
+        val wasDone = _draft.value?.exercises?.get(ei)?.sets?.get(si)?.reps != null
+        update {
+            it.copy(exercises = it.exercises.replace(ei) { e ->
+                e.copy(sets = e.sets.replace(si) { DraftSet(reps, weight) }, weight = if (carry) weight else e.weight, weightUnknown = if (carry) false else e.weightUnknown)
+            })
         }
-        update { it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { next }) }) }
-        if (set.reps == null) startRest(session, ei, si)
+        if (!wasDone) startRest(session, ei)
     }
 
-    fun editSet(ei: Int, si: Int, reps: Int?, weight: Double?) = update {
-        it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { DraftSet(reps, weight) }) })
+    fun clearSet(ei: Int, si: Int) = update {
+        it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { DraftSet() }) })
     }
 
-    /** Change today's weight; sets not yet done follow it. */
+    /** Today's weight for an exercise; sets not yet done follow it. */
     fun setWeight(ei: Int, weight: Double?) = update {
         it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(weight = weight, weightUnknown = false) })
     }
@@ -134,47 +164,67 @@ class WorkoutController(private val context: Context, private val repo: Reposito
     fun toggleWarmup(i: Int) = update { it.copy(warmupDone = it.warmupDone.replace(i) { v -> !v }) }
     fun toggleCooldown(i: Int) = update { it.copy(cooldownDone = it.cooldownDone.replace(i) { v -> !v }) }
 
-    private fun startRest(session: Session, ei: Int, si: Int) {
-        val ex = session.exercises[ei]
-        val restS = ex.restS ?: 90
-        if (restS <= 0) return
+    private fun startRest(session: Session, ei: Int) {
         val d = _draft.value ?: return
-        // No rest once every set of the session is done: the next step is the cool-down or Finish.
-        val nextLabel = restLabel(d, ei, ex.name) ?: run { stopRest(); return }
-        val c = Countdown("rest", nextLabel, restS, SystemClock.elapsedRealtime() + restS * 1000L)
+        val ex = session.exercises.getOrNull(d.exercises[ei].index)
+        val plan = restAfter(d, ei, ex?.restS, repo.settings.defaultRestS) ?: run { stopRest(); return }
+        val c = Countdown("rest", "", plan.seconds, SystemClock.elapsedRealtime() + plan.seconds * 1000L, next = plan.next)
+        runRest(c)
+        RestService.start(context)
+    }
+
+    private fun runRest(c: Countdown) {
         _rest.value = c
         restJob?.cancel()
         restJob = scope.launch {
-            delay(restS * 1000L)
-            if (_rest.value === c) { vibrate(); _rest.value = null }
+            delay((c.endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            if (_rest.value === c) { if (repo.settings.vibrate) vibrate(); _rest.value = null }
         }
+    }
+
+    /** −15 s / +15 s on the running rest. */
+    fun adjustRest(seconds: Int) {
+        val c = _rest.value ?: return
+        val endsAt = (c.endsAt + seconds * 1000L).coerceAtLeast(SystemClock.elapsedRealtime())
+        runRest(c.copy(endsAt = endsAt, totalS = (c.totalS + seconds).coerceAtLeast(1)))
     }
 
     fun stopRest() { restJob?.cancel(); _rest.value = null }
 
     fun startItemTimer(id: String, label: String, seconds: Int, onDone: () -> Unit) {
         val c = Countdown(id, label, seconds, SystemClock.elapsedRealtime() + seconds * 1000L)
+        runItem(c, onDone)
+    }
+
+    private fun runItem(c: Countdown, onDone: () -> Unit) {
         _itemTimer.value = c
         itemJob?.cancel()
+        if (c.pausedLeft != null) return
         itemJob = scope.launch {
-            delay(seconds * 1000L)
-            if (_itemTimer.value === c) { vibrate(); _itemTimer.value = null; onDone() }
+            delay((c.endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            if (_itemTimer.value === c) { if (repo.settings.vibrate) vibrate(); _itemTimer.value = null; onDone() }
         }
+    }
+
+    fun pauseItemTimer(onDone: () -> Unit) {
+        val c = _itemTimer.value ?: return
+        if (c.pausedLeft == null) runItem(c.copy(pausedLeft = c.remainingS()), onDone)
+        else runItem(c.copy(pausedLeft = null, endsAt = SystemClock.elapsedRealtime() + c.pausedLeft * 1000L), onDone)
     }
 
     fun stopItemTimer() { itemJob?.cancel(); _itemTimer.value = null }
 
-    /** Save the run, apply each exercise's progression rule, and say what changed. */
-    suspend fun finish(active: ActivePlan): FinishSummary? {
+    /** Save the run, apply each exercise's progression rule, and return the new workout's id. */
+    suspend fun finish(active: ActivePlan): Long? {
         val d = _draft.value ?: return null
-        val session = active.plan.session(d.sessionKey) ?: return null
+        val session = active.plan.session(d.sessionKey)
         val now = System.currentTimeMillis()
         val db = repo.db
         val before = mutableListOf<ExerciseStateRow>()
         val lines = mutableListOf<String>()
         val id = db.withTransaction {
             val newStates = mutableListOf<ExerciseStateRow>()
-            for (de in d.exercises) {
+            if (session != null && active.plan.id == d.planId) for (de in d.exercises) {
                 val ex = session.exercises.getOrNull(de.index) ?: continue
                 val old = db.states().get(de.key)
                 old?.let { before += it }
@@ -194,7 +244,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 undo = repo.json.encodeToString(ListSerializer(ExerciseStateRow.serializer()), before),
             ))
             db.workouts().insertSets(d.exercises.flatMapIndexed { order, de ->
-                val ex = session.exercises.getOrNull(de.index)
+                val ex = session?.exercises?.getOrNull(de.index)
                 de.sets.mapIndexed { si, s ->
                     SetRow(workoutId = wid, exerciseKey = de.key, exerciseName = de.name, exerciseOrder = order, setIndex = si,
                         targetReps = de.targetReps, reps = s.reps, weight = if (s.reps != null) s.weight else null, durationS = ex?.durationS)
@@ -203,7 +253,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
             wid
         }
         discard()
-        return FinishSummary(id, lines)
+        return id
     }
 
     @Suppress("DEPRECATION")
@@ -211,17 +261,8 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         val v = if (Build.VERSION.SDK_INT >= 31) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
+        v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 400), -1))
     }
-}
-
-/** What the rest timer says comes next, or null when no set is left anywhere in the session. */
-internal fun restLabel(d: WorkoutDraft, ei: Int, name: String): String? {
-    val left = d.exercises[ei].sets.indexOfFirst { it.reps == null }
-    if (left >= 0) return "next: $name set ${left + 1}"
-    val later = d.exercises.drop(ei + 1).firstOrNull { e -> e.sets.any { it.reps == null } }
-        ?: d.exercises.take(ei).firstOrNull { e -> e.sets.any { it.reps == null } }
-    return later?.let { "next: ${it.name}" }
 }
 
 private fun <T> List<T>.replace(i: Int, f: (T) -> T): List<T> = mapIndexed { j, v -> if (j == i) f(v) else v }

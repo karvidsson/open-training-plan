@@ -11,7 +11,7 @@ Ask ChatGPT, Claude, Gemini or any other assistant for a plan, paste the result 
 | `spec/schema/otp-v1.schema.json` | JSON Schema for OTP 1.0 |
 | `spec/AI-GUIDE.md` | Rules an AI follows to write a valid, safe plan |
 | `spec/catalogue/exercises.json` | Stable exercise ids |
-| `spec/prompts/` | Copy-paste prompts: build a plan, injury, new goal, too easy, fewer days, review |
+| `spec/prompts/` | Copy-paste prompts: build a plan, injury, new goal, too easy, too hard, fewer days, travel, review |
 | `spec/examples/` | A plan and its injury revision |
 | `android/` | Open Training, the reference Android app (Kotlin, Compose, fully local) |
 

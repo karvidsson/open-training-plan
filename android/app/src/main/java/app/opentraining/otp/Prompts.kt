@@ -7,16 +7,17 @@ object Prompts {
         "injury" to "I got injured",
         "new-goal" to "New goal",
         "too-easy" to "Too easy",
+        "too-hard" to "Too hard",
         "fewer-days" to "Fewer days",
         "travel" to "Travelling",
-        "review" to "Review my progress",
+        "review" to "Review my last weeks",
     )
 
     /** Labels for the blanks a person fills in. */
     val fieldLabels = mapOf(
         "injury_description" to "What hurts, and what still feels fine",
         "new_goal" to "Your new goal",
-        "details" to "What feels too easy",
+        "details" to "What feels off, and where",
         "days_per_week" to "Days per week",
         "duration" to "How long",
         "equipment" to "Equipment available",

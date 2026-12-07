@@ -13,6 +13,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -28,6 +30,8 @@ data class PlanRow(
     val json: String,
     val importedAt: Long,
     val active: Boolean,
+    /** Training weekdays (0 = Monday), comma separated, for plans without a weekly schedule. Added in DB version 2. */
+    val days: String? = null,
 )
 
 /** The next target per exercise, shared by every session and plan version it appears in. */
@@ -60,6 +64,8 @@ data class WorkoutRow(
     val changes: String,
     /** JSON list of the exercise_state rows before this run, for undo. */
     val undo: String?,
+    /** "too-easy", "about-right" or "too-hard": how the run felt. Stays on the phone; goes into review prompts. DB version 2. */
+    val feel: String? = null,
 )
 
 @Serializable
@@ -129,6 +135,15 @@ interface PlanDao {
 
     @Insert
     suspend fun insertAll(rows: List<PlanRow>)
+
+    @Query("DELETE FROM plans WHERE rowId = :rowId")
+    suspend fun deleteRow(rowId: Long)
+
+    @Query("UPDATE plans SET days = :days WHERE planId = :planId")
+    suspend fun setDays(planId: String, days: String?)
+
+    @Query("SELECT COUNT(*) FROM plans")
+    suspend fun count(): Int
 }
 
 @Dao
@@ -216,6 +231,27 @@ interface WorkoutDao {
     @Insert
     suspend fun insertWorkouts(rows: List<WorkoutRow>)
 
+    @Query("UPDATE workouts SET feel = :feel WHERE id = :id")
+    suspend fun setFeel(id: Long, feel: String?)
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    fun watch(id: Long): Flow<WorkoutRow?>
+
+    @Query("SELECT * FROM sets WHERE workoutId = :id ORDER BY exerciseOrder, setIndex")
+    fun watchSets(id: Long): Flow<List<SetRow>>
+
+    /** The sets of the latest workout that did this exercise, for the "last time" column. */
+    @Query(
+        """SELECT * FROM sets WHERE exerciseKey = :key AND workoutId = (
+             SELECT s.workoutId FROM sets s JOIN workouts w ON w.id = s.workoutId
+             WHERE s.exerciseKey = :key AND s.reps IS NOT NULL ORDER BY w.finishedAt DESC LIMIT 1)
+           ORDER BY setIndex"""
+    )
+    suspend fun lastSets(key: String): List<SetRow>
+
+    @Query("SELECT COUNT(*) FROM workouts")
+    suspend fun count(): Int
+
     @Transaction
     suspend fun deleteWorkout(id: Long) {
         deleteSets(id)
@@ -223,7 +259,7 @@ interface WorkoutDao {
     }
 }
 
-@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 1, exportSchema = true)
+@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 2, exportSchema = true)
 abstract class AppDb : RoomDatabase() {
     abstract fun plans(): PlanDao
     abstract fun states(): StateDao
@@ -231,6 +267,14 @@ abstract class AppDb : RoomDatabase() {
 
     companion object {
         fun open(context: Context): AppDb =
-            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").build()
+            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").addMigrations(MIGRATION_1_2).build()
+
+        /** v0.2.0: training days per plan, and how a workout felt. Both new columns are nullable; nothing is lost. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE plans ADD COLUMN days TEXT")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN feel TEXT")
+            }
+        }
     }
 }

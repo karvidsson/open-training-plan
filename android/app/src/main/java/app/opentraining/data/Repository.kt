@@ -10,6 +10,7 @@ import app.opentraining.otp.Plan
 import app.opentraining.otp.PlanJson
 import app.opentraining.otp.Prompts
 import app.opentraining.otp.formatWeight
+import app.opentraining.training.Schedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +39,30 @@ data class Profile(
 }
 
 /** The active plan, parsed. */
-data class ActivePlan(val row: PlanRow, val plan: Plan, val raw: JsonObject, val startedAt: Long)
+data class ActivePlan(val row: PlanRow, val plan: Plan, val raw: JsonObject, val startedAt: Long) {
+    /** Chosen training weekdays (0 = Monday) when the plan has no weekly schedule. */
+    val days: List<Int>? get() = Schedule.parseDays(row.days)
+}
+
+/** What a plan save changed, so the Undo snackbar can put it back. */
+data class SaveUndo(val newRowId: Long, val previousRowId: Long?, val states: List<ExerciseStateRow>)
+
+/** Workout preferences from Settings. */
+class Settings(private val prefs: android.content.SharedPreferences) {
+    var vibrate: Boolean
+        get() = prefs.getBoolean("vibrate", true)
+        set(v) = prefs.edit().putBoolean("vibrate", v).apply()
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keepScreenOn", true)
+        set(v) = prefs.edit().putBoolean("keepScreenOn", v).apply()
+    /** Rest when the plan gives none. */
+    var defaultRestS: Int
+        get() = prefs.getInt("defaultRestS", 120)
+        set(v) = prefs.edit().putInt("defaultRestS", v).apply()
+    var lastBackup: String?
+        get() = prefs.getString("lastBackup", null)
+        set(v) = prefs.edit().putString("lastBackup", v).apply()
+}
 
 @Serializable
 data class Backup(
@@ -54,6 +78,7 @@ data class Backup(
 class Repository(private val context: Context) {
     val db = AppDb.open(context)
     private val prefs = context.getSharedPreferences("open-training", Context.MODE_PRIVATE)
+    val settings = Settings(prefs)
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val catalogue: Catalogue by lazy { Catalogue.parse(asset("catalogue/exercises.json")) }
@@ -101,13 +126,18 @@ class Repository(private val context: Context) {
      * prompt, so a different number coming back is a deliberate change). Exercises
      * without a weight keep whatever the user last lifted.
      */
-    suspend fun savePlan(result: ImportResult.Ok) {
+    suspend fun savePlan(result: ImportResult.Ok, days: List<Int>? = null): SaveUndo {
         val plan = result.plan
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        return db.withTransaction {
+            val prev = db.plans().activeNow()
+            val statesBefore = db.states().allNow()
+            // A revision keeps the training days already chosen for this plan.
+            val keepDays = days?.let { Schedule.formatDays(it) }
+                ?: prev?.takeIf { it.planId == plan.id && plan.schedule.isEmpty() }?.days
             db.plans().deactivateAll()
-            db.plans().insert(PlanRow(planId = plan.id, version = plan.version, name = plan.name,
-                json = PlanJson.document(result.raw), importedAt = now, active = true))
+            val rowId = db.plans().insert(PlanRow(planId = plan.id, version = plan.version, name = plan.name,
+                json = PlanJson.document(result.raw), importedAt = now, active = true, days = keepDays))
             for (s in plan.sessions) for (e in s.exercises) {
                 val key = exerciseKey(e)
                 val old = db.states().get(key)
@@ -117,8 +147,39 @@ class Repository(private val context: Context) {
                     db.states().upsert(old.copy(weight = e.weight, failStreak = 0, updatedAt = now))
                 }
             }
+            SaveUndo(rowId, prev?.rowId, statesBefore)
         }
     }
+
+    /** Take back a plan save: the new version goes, the previous one is active again, targets as before. */
+    suspend fun undoSave(u: SaveUndo) = db.withTransaction {
+        db.plans().deleteRow(u.newRowId)
+        if (u.previousRowId != null) db.plans().activate(u.previousRowId) else db.plans().activateLatest()
+        db.states().clear()
+        db.states().upsertAll(u.states)
+    }
+
+    suspend fun setDays(planId: String, days: List<Int>?) = db.plans().setDays(planId, days?.let { Schedule.formatDays(it) })
+
+    suspend fun setFeel(workoutId: Long, feel: String?) = db.workouts().setFeel(workoutId, feel)
+
+    fun watchWorkout(id: Long) = db.workouts().watch(id)
+    fun watchSets(id: Long) = db.workouts().watchSets(id)
+
+    /** Undo one exercise's target change from a workout: its target goes back to what it was before. */
+    suspend fun undoTarget(workoutId: Long, key: String) {
+        val snapshot = db.workouts().get(workoutId)?.undo ?: return
+        val rows = json.decodeFromString(ListSerializer(ExerciseStateRow.serializer()), snapshot)
+        rows.firstOrNull { it.key == key }?.let { db.states().upsert(it) }
+    }
+
+    /** The before-snapshot of a workout's targets, keyed by exercise. Empty once undone. */
+    suspend fun targetsBefore(workoutId: Long): Map<String, ExerciseStateRow> {
+        val snapshot = db.workouts().get(workoutId)?.undo ?: return emptyMap()
+        return json.decodeFromString(ListSerializer(ExerciseStateRow.serializer()), snapshot).associateBy { it.key }
+    }
+
+    suspend fun counts(): Pair<Int, Int> = db.plans().count() to db.workouts().count()
 
     val states: Flow<Map<String, ExerciseStateRow>> = db.states().all().map { l -> l.associateBy { it.key } }
 
@@ -155,7 +216,8 @@ class Repository(private val context: Context) {
                 val wt = s.firstNotNullOfOrNull { it.weight }?.let { " ${formatWeight(it)} ${w.units} x" } ?: ""
                 "${first.exerciseName}$wt $reps"
             }
-            "${fmt.format(Date(w.finishedAt))} ${w.sessionName}: $body"
+            val felt = when (w.feel) { "too-easy" -> " (felt too easy)"; "too-hard" -> " (felt too hard)"; "about-right" -> " (felt about right)"; else -> "" }
+            "${fmt.format(Date(w.finishedAt))} ${w.sessionName}$felt: $body"
         }
     }
 
