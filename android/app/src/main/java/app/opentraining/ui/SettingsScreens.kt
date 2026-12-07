@@ -94,41 +94,41 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
             Card(padding = 0.dp) {
                 ListRow("Profile and goal", p?.let { listOfNotNull(it.age.ifBlank { null }, it.height.ifBlank { null }?.let { h -> "$h ${it.heightUnit}" },
                     it.weight.ifBlank { null }?.let { w -> "$w ${it.units}" }, it.goal.ifBlank { null }?.take(24)).joinToString(" · ").ifBlank { "Not filled in" } },
-                    Icons.Filled.PersonOutline) { nav.navigate("profile") }
+                    Icons.Filled.PersonOutline, onClick = { nav.navigate("profile") })
             }
             SectionLabel("Workout")
             Card(padding = 0.dp) {
-                ListRow("Vibrate when rest ends", icon = Icons.Filled.Vibration, chevron = false, onClick = { vibrate = !vibrate; s.vibrate = vibrate }) {
+                ListRow("Vibrate when rest ends", icon = Icons.Filled.Vibration, chevron = false, onClick = { vibrate = !vibrate; s.vibrate = vibrate }, trailing = {
                     Toggle(vibrate) { vibrate = it; s.vibrate = it }
-                }
+                })
                 RowDivider()
-                ListRow("Keep screen on during workouts", icon = Icons.Filled.LightMode, chevron = false, onClick = { screenOn = !screenOn; s.keepScreenOn = screenOn }) {
+                ListRow("Keep screen on during workouts", icon = Icons.Filled.LightMode, chevron = false, onClick = { screenOn = !screenOn; s.keepScreenOn = screenOn }, trailing = {
                     Toggle(screenOn) { screenOn = it; s.keepScreenOn = it }
-                }
+                })
                 RowDivider()
-                ListRow("Default rest", "From the plan, else ${YouTube.clock(rest)}", Icons.Filled.Timer) { pickRest = true }
+                ListRow("Default rest", "From the plan, else ${YouTube.clock(rest)}", Icons.Filled.Timer, onClick = { pickRest = true })
             }
             SectionLabel("Your data")
             Card(padding = 0.dp) {
-                ListRow("Copy recent training for your AI", icon = Icons.Filled.ContentCopy) {
+                ListRow("Copy recent training for your AI", icon = Icons.Filled.ContentCopy, onClick = {
                     scope.launch {
                         ctx.copy("Training log", "Here is my recent training log (date, session, how it felt, exercise, weight x reps per set). Review my progress and suggest what to change.\n\n${app.repo.logSummary()}")
                     }
-                }
+                })
                 RowDivider()
-                ListRow("Backup and restore", lastBackupText(s.lastBackup), Icons.Filled.Save) { nav.navigate("backup") }
+                ListRow("Backup and restore", lastBackupText(s.lastBackup), Icons.Filled.Save, onClick = { nav.navigate("backup") })
             }
             SectionLabel("App")
             Card(padding = 0.dp) {
                 if (UPDATES_AVAILABLE) {
-                    ListRow("Updates", "v${BuildConfig.VERSION_NAME} · ${updateStatus()}", Icons.Filled.Download) { nav.navigate("updates") }
+                    ListRow("Updates", "v${BuildConfig.VERSION_NAME} · ${updateStatus()}", Icons.Filled.Download, onClick = { nav.navigate("updates") })
                     RowDivider()
                 }
-                ListRow("About Open Training Plan (OTP)", icon = Icons.Filled.Info) { ctx.openUrl("https://github.com/karvidsson/open-training-plan") }
+                ListRow("About Open Training Plan (OTP)", icon = Icons.Filled.Info, onClick = { ctx.openUrl("https://github.com/karvidsson/open-training-plan") })
             }
             Spacer(Modifier.height(12.dp))
             Card(padding = 0.dp) {
-                ListRow("Reset app", "Deletes plans, history and profile", Icons.Filled.DeleteForever, titleColor = C.danger, chevron = false) { confirmReset = true }
+                ListRow("Reset app", "Deletes plans, history and profile", Icons.Filled.DeleteForever, titleColor = C.danger, chevron = false, onClick = { confirmReset = true })
             }
             Text(if (UPDATES_AVAILABLE) "Everything lives on this phone. The app goes online only to check GitHub for updates, and you can turn that off."
                 else "Everything lives on this phone. This version has no internet permission.", style = Support, modifier = Modifier.padding(vertical = 16.dp))
@@ -139,9 +139,9 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
         Text("Default rest", style = H2.copy(fontSize = 24.sp))
         Text("Used when the plan gives no rest for an exercise.", style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
         listOf(60, 90, 120, 150, 180, 240).forEach { v ->
-            ListRow(YouTube.clock(v), chevron = false, onClick = { rest = v; s.defaultRestS = v; pickRest = false }) {
+            ListRow(YouTube.clock(v), chevron = false, onClick = { rest = v; s.defaultRestS = v; pickRest = false }, trailing = {
                 if (v == rest) Text("✓", color = C.accentText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
+            })
         }
     }
 

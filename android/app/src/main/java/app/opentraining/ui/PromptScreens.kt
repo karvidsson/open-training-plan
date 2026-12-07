@@ -126,12 +126,12 @@ fun GetPlanScreen(repo: Repository, nav: NavController) {
             Card(padding = 4.dp) {
                 rows.forEachIndexed { i, (id, label, value) ->
                     if (i > 0) RowDivider()
-                    ListRow(label, value, chevron = false, onClick = { on[id] = !inc(id) }) { Toggle(inc(id)) { on[id] = it } }
+                    ListRow(label, value, chevron = false, onClick = { on[id] = !inc(id) }, trailing = { Toggle(inc(id)) { on[id] = it } })
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ListRow("Build it from a YouTube video", video.ifBlank { "Optional. Works best with Gemini." }, Icons.Filled.PlayCircleOutline) { editVideo = true }
-            ListRow("See the full prompt", "%,d characters".format(prompt.length), Icons.Filled.Visibility) { showPrompt = true }
+            ListRow("Build it from a YouTube video", video.ifBlank { "Optional. Works best with Gemini." }, Icons.Filled.PlayCircleOutline, onClick = { editVideo = true })
+            ListRow("See the full prompt", "%,d characters".format(prompt.length), Icons.Filled.Visibility, onClick = { showPrompt = true })
             Spacer(Modifier.height(16.dp))
         }
         Dock {

@@ -266,7 +266,7 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit) = Switch(
 /** A tappable settings/list row: icon, title, subtitle, and a trailing chevron or control. */
 @Composable
 fun ListRow(title: String, subtitle: String? = null, icon: ImageVector? = null, titleColor: Color = C.text, chevron: Boolean = true,
-            onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+            trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
