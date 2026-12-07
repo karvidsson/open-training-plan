@@ -2,29 +2,42 @@ package app.opentraining.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,181 +49,408 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.opentraining.data.Repository
-import app.opentraining.data.SetWithDate
+import androidx.navigation.NavController
+import app.opentraining.OpenTrainingApp
+import app.opentraining.data.ExerciseStateRow
+import app.opentraining.data.SetRow
 import app.opentraining.data.WorkoutRow
 import app.opentraining.otp.formatWeight
 import app.opentraining.training.Progression
-import kotlinx.coroutines.flow.flowOf
+import app.opentraining.training.Stats
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 private val dayFmt = SimpleDateFormat("EEE d MMM", Locale.getDefault())
+private val shortFmt = SimpleDateFormat("d MMM", Locale.getDefault())
+private const val WEEK = 7L * 24 * 3600 * 1000
 
-/** One run of an exercise: its sets, the heaviest weight, the best set by estimated 1RM. */
-private data class Run(val workoutId: Long, val at: Long, val session: String, val units: String, val sets: List<SetWithDate>) {
-    val done = sets.filter { it.reps != null && it.reps > 0 }
-    val top: Double? = done.mapNotNull { it.weight }.maxOrNull()
-    val best: SetWithDate? = done.filter { it.weight != null }.maxByOrNull { Progression.e1rm(it.weight!!, it.reps!!) }
-}
-
-@Composable
-fun ProgressScreen(repo: Repository) {
-    val exercises by repo.trainedExercises.collectAsState(initial = emptyList())
-    val states by repo.states.collectAsState(initial = emptyMap())
-    val workouts by repo.workouts.collectAsState(initial = emptyList())
-    val allSets by repo.allSets.collectAsState(initial = emptyList())
-    var selected by remember { mutableStateOf<String?>(null) }
-    val key = selected ?: exercises.firstOrNull()?.exerciseKey
-    val sets by remember(key) { key?.let { repo.setsFor(it) } ?: flowOf(emptyList()) }.collectAsState(initial = emptyList())
-    val runs = remember(sets) { sets.groupBy { it.workoutId }.map { (id, s) -> Run(id, s.first().finishedAt, s.first().sessionName, s.first().units, s) } }
-    var menu by remember { mutableStateOf(false) }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Text("Progress", style = Title, modifier = Modifier.padding(bottom = 16.dp))
-        if (exercises.isEmpty()) {
-            Text("Finish a session to see progress here.", style = Small)
-            return@Column
-        }
-        Box {
-            Row(
-                Modifier.fillMaxWidth().background(C.surface, RoundedCornerShape(14.dp)).clickable { menu = true }.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(exercises.firstOrNull { it.exerciseKey == key }?.exerciseName ?: "", style = Body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-                Icon(Icons.Filled.KeyboardArrowDown, null, tint = C.muted)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                exercises.forEach { e -> DropdownMenuItem(text = { Text(e.exerciseName) }, onClick = { selected = e.exerciseKey; menu = false }) }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        val units = runs.lastOrNull()?.units ?: "kg"
-        val st = key?.let { states[it] }
-        val withWeight = runs.filter { it.top != null }
-        val best = runs.mapNotNull { it.best }.maxByOrNull { Progression.e1rm(it.weight!!, it.reps!!) }
-        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gap) {
-            val first = withWeight.firstOrNull()?.top
-            Stat("Working weight", st?.weight?.let { "${formatWeight(it)} $units" } ?: "–",
-                if (first != null && st?.weight != null && st.weight != first) "%+.1f since start".format(st.weight - first) else null, Modifier.weight(1f))
-            Stat("Best set", best?.let { "${formatWeight(it.weight!!)} × ${it.reps}" } ?: "–",
-                best?.let { dayFmt.format(Date(it.finishedAt)) }, Modifier.weight(1f))
-            Stat("Est. 1RM", best?.let { "${formatWeight(Progression.round(Progression.e1rm(it.weight!!, it.reps!!), units))} $units" } ?: "–",
-                null, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Text("Heaviest set per session", style = Small)
-            Spacer(Modifier.height(8.dp))
-            if (withWeight.size < 2) Text(if (withWeight.isEmpty()) "No weights logged for this exercise." else "One session so far; the line starts with the next.", style = Small, modifier = Modifier.padding(vertical = 24.dp))
-            else LineChart(withWeight.map { it.top!! })
-        }
-
-        SectionLabel("Recent sessions")
-        runs.reversed().take(8).forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(dayFmt.format(Date(r.at)), style = Body)
-                    Text(r.session, style = Small)
-                }
-                Text(setsText(r.sets), style = Body)
-            }
-        }
-
-        SectionLabel("History")
-        History(repo, workouts, allSets.groupBy { it.workoutId })
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-private fun setsText(sets: List<SetWithDate>): String {
+private fun weightReps(sets: List<SetRow>, units: String?): String {
     val w = sets.firstNotNullOfOrNull { it.weight }
     val reps = sets.joinToString(", ") { it.reps?.toString() ?: "–" }
-    return if (w != null) "${formatWeight(w)} × $reps" else reps
+    return (w?.let { "${formatWeight(it)}${units?.let { u -> " $u" } ?: ""} × " } ?: "") + reps
 }
 
+/** What changed for next time, per exercise: the snapshot before the workout against the targets now. */
+private data class TargetChange(val key: String, val name: String, val text: String)
+
+private fun targetChanges(before: Map<String, ExerciseStateRow>, now: Map<String, ExerciseStateRow>, units: String): List<TargetChange> =
+    before.values.mapNotNull { b ->
+        val n = now[b.key] ?: return@mapNotNull null
+        when {
+            n.weight != b.weight && b.weight != null && n.weight != null -> TargetChange(b.key, b.name, "${formatWeight(b.weight)} → ${formatWeight(n.weight)} $units")
+            n.reps != b.reps && b.reps != null && n.reps != null -> TargetChange(b.key, b.name, "${b.reps} → ${n.reps} reps")
+            else -> null
+        }
+    }
+
+private val feels = listOf("too-easy" to "Too easy", "about-right" to "About right", "too-hard" to "Too hard")
+
 @Composable
-private fun History(repo: Repository, workouts: List<WorkoutRow>, sets: Map<Long, List<app.opentraining.data.SetRow>>) {
+fun FinishSummaryScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf<Long?>(null) }
-    var confirmDelete by remember { mutableStateOf<Long?>(null) }
-    workouts.forEachIndexed { i, w ->
-        Column(Modifier.fillMaxWidth().clickable { open = if (open == w.id) null else w.id }.padding(vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("${dayFmt.format(Date(w.finishedAt))} · ${w.sessionName}", style = Body)
-                    val mins = ((w.finishedAt - w.startedAt) / 60000).coerceAtLeast(1)
-                    Text("$mins min${if (w.warmupTotal > 0) " · warm-up/cool-down ${w.warmupDone}/${w.warmupTotal}" else ""} · plan v${w.planVersion}", style = Small)
+    val w by remember(id) { app.repo.watchWorkout(id) }.collectAsState(initial = null)
+    val sets by remember(id) { app.repo.watchSets(id) }.collectAsState(initial = emptyList())
+    val workouts by app.repo.workouts.collectAsState(initial = emptyList())
+    val allSets by app.repo.allSets.collectAsState(initial = emptyList())
+    val states by app.repo.states.collectAsState(initial = emptyMap())
+    var before by remember { mutableStateOf<Map<String, ExerciseStateRow>>(emptyMap()) }
+    LaunchedEffect(id) { before = app.repo.targetsBefore(id) }
+    val done = { nav.navigate("today") { popUpTo("today") { inclusive = true } } }
+    val wk = w ?: return
+    val bests = Stats.newBests(wk, workouts, allSets)
+    val changes = targetChanges(before, states, wk.units)
+    val stays = wk.changes.lines().filter { it.isNotBlank() && !it.contains("->") }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Row(Modifier.padding(top = 20.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(64.dp).background(C.okSoft, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = C.ok, modifier = Modifier.size(32.dp)) }
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("Workout saved", style = Title)
+                    Text(displayName(wk.sessionName), style = Support.copy(fontSize = 16.sp))
                 }
             }
-            if (open == w.id) {
-                sets[w.id].orEmpty().groupBy { it.exerciseOrder }.values.forEach { s ->
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Text(s.first().exerciseName, style = Small.copy(color = C.text), modifier = Modifier.weight(1f))
-                        val wt = s.firstNotNullOfOrNull { it.weight }
-                        Text((wt?.let { "${formatWeight(it)} ${w.units} × " } ?: "") + s.joinToString(", ") { it.reps?.toString() ?: "–" }, style = Small)
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("${((wk.finishedAt - wk.startedAt) / 60000).coerceAtLeast(1)} min", "time", Modifier.weight(1f).fillMaxHeight())
+                StatTile("${Stats.doneSets(sets)}", "sets", Modifier.weight(1f).fillMaxHeight())
+                StatTile("%,d %s".format(Stats.volume(sets).toLong(), wk.units), "volume", Modifier.weight(1.3f).fillMaxHeight())
+            }
+            bests.forEach { (k, v) ->
+                val name = sets.firstOrNull { it.exerciseKey == k }?.exerciseName ?: k
+                val ex = sets.filter { it.exerciseKey == k && it.reps != null }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).background(C.accentSoft, RoundedCornerShape(18.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.EmojiEvents, null, tint = C.accentText)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("New best: $name", style = Body.copy(fontWeight = FontWeight.SemiBold))
+                        Text("${formatWeight(v.second)} ${wk.units} × ${ex.filter { it.weight == v.second }.joinToString(", ") { "${it.reps}" }} (was ${formatWeight(v.first)} ${wk.units})", style = Support)
                     }
                 }
-                if (w.changes.isNotBlank()) Text(w.changes, style = Small.copy(color = C.accent), modifier = Modifier.padding(top = 6.dp))
-                Row {
-                    if (i == 0 && w.undo != null && w.changes.isNotBlank())
-                        TextButton(onClick = { scope.launch { repo.undoProgression(w.id) } }) { Text("Undo target changes", color = C.accent) }
-                    TextButton(onClick = { confirmDelete = w.id }) { Text("Delete", color = C.muted) }
+            }
+            if (changes.isNotEmpty() || stays.isNotEmpty()) {
+                Card(Modifier.padding(top = 12.dp)) {
+                    Text("NEXT TIME", style = Label, modifier = Modifier.padding(bottom = 6.dp))
+                    changes.forEach { c ->
+                        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, style = Body.copy(fontSize = 17.sp))
+                                Text(c.text, style = Support.copy(color = C.ok, fontSize = 15.sp))
+                            }
+                            Row(Modifier.heightIn(min = 48.dp).background(C.surface2, RoundedCornerShape(50)).clickable { scope.launch { app.repo.undoTarget(id, c.key) } }
+                                .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, null, tint = C.text, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Undo", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                    stays.forEach { Text(it.replace(": stays at", ": stays").replace(", missed", " · missed"), style = Support.copy(fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }
+                }
+            }
+            Text("How did it feel?", style = Body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                feels.forEach { (k, label) -> Pill(label, wk.feel == k) { scope.launch { app.repo.setFeel(id, if (wk.feel == k) null else k) } } }
+            }
+            Text("Stays on this phone. Your AI sees it when you ask it to review or adjust the plan.", style = Support, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(16.dp))
+        }
+        Dock(divider = false) { Btn("Done", Kind.Primary) { done() } }
+    }
+}
+
+@Composable
+fun ProgressScreen(app: OpenTrainingApp, nav: NavController) {
+    val workouts by app.repo.workouts.collectAsState(initial = null)
+    val allSets by app.repo.allSets.collectAsState(initial = emptyList())
+    val exercises by app.repo.trainedExercises.collectAsState(initial = emptyList())
+    val states by app.repo.states.collectAsState(initial = emptyMap())
+    val active by app.repo.activePlan.collectAsState(initial = null)
+    val ws = workouts ?: return
+    Column(Modifier.fillMaxSize()) {
+        TabTitle("Progress") {
+            if (ws.isNotEmpty()) IconButton(onClick = { nav.navigate("history") }) { Icon(Icons.Filled.History, "History", tint = C.text) }
+        }
+        if (ws.isEmpty()) {
+            Column(Modifier.weight(1f).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box(Modifier.size(96.dp).background(C.surface2, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.QueryStats, null, tint = C.muted, modifier = Modifier.size(40.dp))
+                }
+                Text("Your progress shows up here", style = H2.copy(fontSize = 24.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 24.dp))
+                Text("After your first workout: weights over time, bests, and how many planned sessions you did each week.", style = Support.copy(fontSize = 16.sp),
+                    textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+                Spacer(Modifier.height(80.dp))
+            }
+            val a = active
+            if (a != null && app.workout.draft.collectAsState().value == null) {
+                val w = weekState(a, ws)
+                val s = a.plan.session(w.pick.key) ?: a.plan.sessions.first()
+                Dock(divider = false) {
+                    Btn("Start Day ${dayNumber(a.plan, s.key)}", Kind.Primary, Icons.Filled.PlayArrow) { app.workout.start(a, s, states); nav.navigate("workout") }
+                }
+            }
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            val a = active
+            val planned = a?.let { weekState(it, ws).plannedThisWeek } ?: 3
+            val weekStart = startOfWeek()
+            val counts = (3 downTo 0).map { i -> val from = weekStart - i * WEEK; ws.count { it.finishedAt >= from && it.finishedAt < from + WEEK } }
+            var streak = 0
+            for (c in counts.dropLast(1).reversed()) if (c >= planned) streak++ else break
+            Card {
+                Text("${counts.dropLast(1).sum()} of ${planned * 3} planned sessions", style = H2)
+                Text("Last 3 weeks${if (streak > 0) " · $streak-week streak" else ""}", style = Support)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    counts.forEachIndexed { i, c ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                repeat(maxOf(planned, c)) { j ->
+                                    Box(Modifier.size(16.dp, 32.dp).background(if (j < c) C.accentText else C.surface3, RoundedCornerShape(5.dp)))
+                                }
+                            }
+                            Text(if (i == 3) "This wk" else shortFmt.format(Date(weekStart - (3 - i) * WEEK)), style = Support.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+            SectionLabel("Exercises")
+            Card(padding = 4.dp) {
+                exercises.forEachIndexed { i, e ->
+                    if (i > 0) RowDivider()
+                    val runs = allSets.filter { it.exerciseKey == e.exerciseKey }.groupBy { it.workoutId }.values.mapNotNull { l -> l.filter { (it.reps ?: 0) > 0 }.mapNotNull { it.weight }.maxOrNull() }
+                    val st = states[e.exerciseKey]
+                    val units = ws.firstOrNull()?.units ?: "kg"
+                    val delta = if (runs.size >= 2) runs.last() - runs.first() else 0.0
+                    Row(Modifier.fillMaxWidth().clickable { nav.navigate("exercise/${android.net.Uri.encode(e.exerciseKey)}") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(e.exerciseName, style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
+                            Text(st?.weight?.let { "${formatWeight(it)} $units next" } ?: "bodyweight", style = Support)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Sparkline(runs, Modifier.size(88.dp, 32.dp))
+                            Text(if (delta == 0.0) "±0" else "%+.1f".format(delta).trimEnd('0').trimEnd('.') + " $units", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (delta > 0) C.ok else C.muted)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun Sparkline(values: List<Double>, modifier: Modifier) {
+    Canvas(modifier) {
+        if (values.size < 2) { drawLine(C.muted, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.dp.toPx()); return@Canvas }
+        val min = values.min(); val span = (values.max() - min).takeIf { it > 0 } ?: 1.0
+        val pts = values.mapIndexed { i, v -> Offset(size.width * i / (values.size - 1), (size.height - 2) * (1 - ((v - min) / span)).toFloat() + 1) }
+        for (i in 1 until pts.size) drawLine(C.accentText, pts[i - 1], pts[i], 2.dp.toPx())
+    }
+}
+
+private enum class Metric(val label: String) { Heaviest("Heaviest"), E1rm("Est. 1RM"), Volume("Volume") }
+
+@Composable
+fun ExerciseScreen(app: OpenTrainingApp, nav: NavController, key: String) {
+    val sets by remember(key) { app.repo.setsFor(key) }.collectAsState(initial = emptyList())
+    val states by app.repo.states.collectAsState(initial = emptyMap())
+    var metric by remember { mutableStateOf(Metric.Heaviest) }
+    val runs = sets.groupBy { it.workoutId }.values.map { l -> l.sortedBy { it.setIndex } }
+    val units = runs.lastOrNull()?.first()?.units ?: "kg"
+    val name = runs.lastOrNull()?.first()?.exerciseName ?: ""
+    fun done(l: List<app.opentraining.data.SetWithDate>) = l.filter { (it.reps ?: 0) > 0 }
+    val values = runs.map { l ->
+        val d = done(l)
+        when (metric) {
+            Metric.Heaviest -> d.mapNotNull { it.weight }.maxOrNull() ?: 0.0
+            Metric.E1rm -> d.filter { it.weight != null }.maxOfOrNull { Progression.e1rm(it.weight!!, it.reps!!) } ?: 0.0
+            Metric.Volume -> d.sumOf { (it.weight ?: 0.0) * it.reps!! }
+        }
+    }
+    val heaviest = runs.map { l -> done(l).mapNotNull { it.weight }.maxOrNull() }
+    val best = sets.filter { (it.reps ?: 0) > 0 && it.weight != null }.maxByOrNull { Progression.e1rm(it.weight!!, it.reps!!) }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(name, onBack = { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            val first = heaviest.firstOrNull { it != null }; val last = heaviest.lastOrNull { it != null }
+            val spanWeeks = if (runs.size > 1) ((runs.last().first().finishedAt - runs.first().first().finishedAt) / WEEK).toInt().coerceAtLeast(1) else 0
+            Text(when {
+                first == null || last == null -> "${runs.size} session${if (runs.size == 1) "" else "s"}"
+                runs.size < 2 -> "${formatWeight(last)} $units so far"
+                last > first -> "+${formatWeight(last - first)} $units in $spanWeeks week${if (spanWeeks == 1) "" else "s"}"
+                last == first -> "Steady at ${formatWeight(last)} $units"
+                else -> "${formatWeight(last - first)} $units in $spanWeeks week${if (spanWeeks == 1) "" else "s"}"
+            }, style = Title, modifier = Modifier.padding(top = 4.dp))
+            Text("${metric.label} per session · ${runs.size} session${if (runs.size == 1) "" else "s"}", style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 16.dp))
+            Row(Modifier.fillMaxWidth().background(C.surface2, RoundedCornerShape(50)).padding(4.dp)) {
+                Metric.entries.forEach { m ->
+                    val on = m == metric
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).background(if (on) C.accentSoft else C.surface2, RoundedCornerShape(50)).clickable { metric = m },
+                        contentAlignment = Alignment.Center) { Text(m.label, color = if (on) C.accentText else C.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Card {
+                if (values.size < 2) Text("One session so far; the line starts with the next.", style = Support, modifier = Modifier.padding(vertical = 40.dp))
+                else LineChart(values, runs.map { it.first().finishedAt })
+            }
+            Row(Modifier.padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile(best?.let { "${formatWeight(it.weight!!)} × ${it.reps}" } ?: "–", "best set", Modifier.weight(1f).fillMaxHeight())
+                StatTile(best?.let { "${formatWeight(Progression.round(Progression.e1rm(it.weight!!, it.reps!!), units))} $units" } ?: "–", "est. 1RM", Modifier.weight(1f).fillMaxHeight())
+                StatTile(states[key]?.weight?.let { "${formatWeight(it)} $units" } ?: "–", "next target", Modifier.weight(1f).fillMaxHeight())
+            }
+            Card(Modifier.padding(top = 12.dp), padding = 4.dp) {
+                var maxSoFar = 0.0
+                val prs = heaviest.map { h -> (h != null && h > maxSoFar && maxSoFar > 0).also { if (h != null && h > maxSoFar) maxSoFar = h } }
+                runs.indices.reversed().take(10).forEachIndexed { i, ri ->
+                    if (i > 0) RowDivider()
+                    val l = runs[ri]
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(dayFmt.format(Date(l.first().finishedAt)), style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
+                            Text(weightReps(l.map { SetRow(0, it.workoutId, it.exerciseKey, it.exerciseName, 0, it.setIndex, 0, it.reps, it.weight, null) }, units), style = Support)
+                        }
+                        if (prs[ri]) Tag("PR", C.onAccent, C.accent)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun LineChart(values: List<Double>, dates: List<Long>) {
+    val min0 = values.min(); val max0 = values.max()
+    val pad = ((max0 - min0) * 0.15).takeIf { it > 0 } ?: 2.5
+    val min = min0 - pad; val max = max0 + pad
+    val labels = listOf(max, (max + min) / 2, min)
+    Row {
+        Column(Modifier.height(180.dp).padding(end = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            labels.forEach { Text(formatWeight(Progression.round(it, "kg")), style = Support.copy(fontSize = 12.sp)) }
+        }
+        Column {
+            Canvas(Modifier.fillMaxWidth().height(180.dp)) {
+                val p = 8.dp.toPx()
+                for (g in 0..2) { val y = p + (size.height - 2 * p) * g / 2; drawLine(C.line, Offset(0f, y), Offset(size.width, y), 1f) }
+                val pts = values.mapIndexed { i, v ->
+                    Offset(p + (size.width - 2 * p) * i / (values.size - 1), p + (size.height - 2 * p) * (1 - ((v - min) / (max - min))).toFloat())
+                }
+                for (i in 1 until pts.size) drawLine(C.accent, pts[i - 1], pts[i], 3.dp.toPx())
+                pts.forEachIndexed { i, pt ->
+                    drawCircle(if (i == pts.lastIndex) C.accent else C.surface, 5.dp.toPx(), pt)
+                    drawCircle(C.accent, 5.dp.toPx(), pt, style = Stroke(2.dp.toPx()))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                val idx = listOf(0, dates.size / 2, dates.lastIndex).distinct()
+                idx.forEach { Text(shortFmt.format(Date(dates[it])), style = Support.copy(fontSize = 12.sp)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryScreen(app: OpenTrainingApp, nav: NavController) {
+    val workouts by app.repo.workouts.collectAsState(initial = emptyList())
+    val allSets by app.repo.allSets.collectAsState(initial = emptyList())
+    val bySet = allSets.groupBy { it.workoutId }
+    val weekStart = startOfWeek()
+    val dayAbbr = SimpleDateFormat("EEE", Locale.getDefault())
+    val dayNum = SimpleDateFormat("d", Locale.getDefault())
+    Column(Modifier.fillMaxSize()) {
+        BackBar("History", "${workouts.size} workout${if (workouts.size == 1) "" else "s"}", onBack = { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            workouts.groupBy { w -> Math.floorDiv(w.finishedAt - weekStart, WEEK) }.forEach { (wk, list) ->
+                val from = weekStart + wk * WEEK
+                SectionLabel(if (wk == 0L) "This week" else "${shortFmt.format(Date(from))} – ${shortFmt.format(Date(from + WEEK - 86_400_000L))}")
+                Card(padding = 4.dp) {
+                    list.forEachIndexed { i, w ->
+                        if (i > 0) RowDivider()
+                        val sets = bySet[w.id].orEmpty()
+                        val skipped = sets.count { it.reps == null }
+                        val bests = Stats.newBests(w, workouts, allSets).size
+                        Row(Modifier.fillMaxWidth().clickable { nav.navigate("session/${w.id}") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(dayAbbr.format(Date(w.finishedAt)).uppercase(), style = Label)
+                                Text(dayNum.format(Date(w.finishedAt)), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = C.text)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(displayName(w.sessionName), style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
+                                Text(listOfNotNull("${((w.finishedAt - w.startedAt) / 60000).coerceAtLeast(1)} min", "${Stats.doneSets(sets)} sets",
+                                    if (bests > 0) "$bests new best${if (bests == 1) "" else "s"}" else null, if (skipped > 0) "$skipped skipped" else null).joinToString(" · "),
+                                    style = Support.copy(color = if (bests > 0) C.ok else C.muted))
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.muted)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+fun SessionDetailScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
+    val scope = rememberCoroutineScope()
+    val w by remember(id) { app.repo.watchWorkout(id) }.collectAsState(initial = null)
+    val sets by remember(id) { app.repo.watchSets(id) }.collectAsState(initial = emptyList())
+    val workouts by app.repo.workouts.collectAsState(initial = emptyList())
+    val allSets by app.repo.allSets.collectAsState(initial = emptyList())
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val wk = w ?: return
+    val bests = Stats.newBests(wk, workouts, allSets)
+    Column(Modifier.fillMaxSize()) {
+        BackBar(dayFmt.format(Date(wk.finishedAt)), "${displayName(wk.sessionName)} · plan v${wk.planVersion}", onBack = { nav.popBackStack() }) {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.text) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Delete workout", color = C.danger) }, onClick = { menu = false; confirmDelete = true })
                 }
             }
         }
-    }
-    confirmDelete?.let { id ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete this session?") },
-            text = { Text("It leaves history and the charts. Next targets stay as they are.") },
-            confirmButton = { TextButton(onClick = { scope.launch { repo.deleteWorkout(id) }; confirmDelete = null }) { Text("Delete", color = C.accent) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel", color = C.muted) } },
-        )
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, sub: String?, modifier: Modifier) {
-    Column(modifier.fillMaxHeight().background(C.surface, RoundedCornerShape(14.dp)).padding(12.dp)) {
-        Text(label, style = Small.copy(fontSize = 12.sp))
-        Text(value, style = H2.copy(fontSize = 18.sp), maxLines = 1)
-        if (sub != null) Text(sub, style = Small.copy(fontSize = 12.sp, color = C.ok))
-    }
-}
-
-@Composable
-private fun LineChart(values: List<Double>) {
-    // A flat line sits in the middle with some room above and below.
-    val min = values.min().let { if (values.max() > it) it else it - 2.5 }
-    val max = values.max().let { if (it > values.min()) it else it + 2.5 }
-    Row {
-        Column(Modifier.height(160.dp).padding(end = 8.dp)) {
-            Text(formatWeight(max), style = Small.copy(fontSize = 11.sp))
-            Spacer(Modifier.weight(1f))
-            Text(formatWeight(min), style = Small.copy(fontSize = 11.sp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("${((wk.finishedAt - wk.startedAt) / 60000).coerceAtLeast(1)} min", "time", Modifier.weight(1f).fillMaxHeight())
+                StatTile("${Stats.doneSets(sets)} / ${sets.size}", "sets", Modifier.weight(1f).fillMaxHeight())
+                if (wk.warmupTotal > 0) StatTile("${wk.warmupDone} / ${wk.warmupTotal}", "warm-up", Modifier.weight(1f).fillMaxHeight())
+            }
+            Card(Modifier.padding(top = 12.dp), padding = 4.dp) {
+                sets.groupBy { it.exerciseOrder }.values.forEachIndexed { i, l ->
+                    if (i > 0) RowDivider()
+                    val best = bests[l.first().exerciseKey]
+                    Column(Modifier.padding(16.dp)) {
+                        Text(l.first().exerciseName, style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
+                        Text(weightReps(l, wk.units) + if (best != null) " · new best" else "", style = Support.copy(fontSize = 15.sp, color = if (best != null) C.ok else C.muted))
+                    }
+                }
+            }
+            wk.feel?.let { f -> Text("Felt " + (feels.firstOrNull { it.first == f }?.second?.lowercase() ?: f), style = Support, modifier = Modifier.padding(top = 12.dp)) }
+            val lines = wk.changes.lines().filter { it.isNotBlank() }
+            val latest = workouts.firstOrNull()?.id == wk.id
+            if (lines.isNotEmpty()) {
+                Card(Modifier.padding(top = 12.dp), color = C.accentSoft) {
+                    Text(if (wk.undo != null) "Targets this workout changed" else "Targets", style = Body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(bottom = 6.dp))
+                    lines.forEach { Text(it.replace(" -> ", " → ").replace(" next time", ""), style = Body.copy(fontSize = 15.sp), modifier = Modifier.padding(vertical = 2.dp)) }
+                    if (wk.undo != null && latest && lines.any { it.contains("->") }) Text("Undo these changes", color = C.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 10.dp).clickable { scope.launch { app.repo.undoProgression(id) } })
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        Canvas(Modifier.fillMaxWidth().height(160.dp)) {
-            val span = (max - min).takeIf { it > 0 } ?: 1.0
-            val pad = 8.dp.toPx()
-            val pts = values.mapIndexed { i, v ->
-                Offset(pad + (size.width - 2 * pad) * i / (values.size - 1).coerceAtLeast(1),
-                    pad + (size.height - 2 * pad) * (1 - ((v - min) / span)).toFloat())
-            }
-            for (g in 0..3) {
-                val y = pad + (size.height - 2 * pad) * g / 3
-                drawLine(C.line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
-            for (i in 1 until pts.size) drawLine(C.accent, pts[i - 1], pts[i], strokeWidth = 3.dp.toPx())
-            pts.forEach {
-                drawCircle(C.accent, 5.dp.toPx(), it)
-                drawCircle(C.bg, 2.dp.toPx(), it, style = Stroke(2f))
-            }
-        }
+    }
+    if (confirmDelete) ConfirmDialog("Delete this workout?", "It leaves history and the charts. Next targets stay as they are.", { confirmDelete = false }) {
+        Btn("Delete workout", Kind.Danger) { confirmDelete = false; scope.launch { app.repo.deleteWorkout(id); nav.popBackStack() } }
+        Btn("Cancel", Kind.Ghost) { confirmDelete = false }
     }
 }

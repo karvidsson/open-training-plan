@@ -45,7 +45,7 @@ object UpdateLogic {
         return a > b
     }
 
-    data class Release(val tag: String, val apkName: String, val apkUrl: String, val apkSize: Long, val sumsUrl: String)
+    data class Release(val tag: String, val apkName: String, val apkUrl: String, val apkSize: Long, val sumsUrl: String, val notes: List<String> = emptyList())
 
     sealed interface Parsed {
         data class Ok(val release: Release) : Parsed
@@ -68,7 +68,16 @@ object UpdateLogic {
             ?: return Parsed.Problem("Release $tag has no SHA256SUMS, so the download cannot be checked.")
         val apkUrl = str(apk, "browser_download_url") ?: return Parsed.Problem("Release $tag has no APK link.")
         val sumsUrl = str(sums, "browser_download_url") ?: return Parsed.Problem("Release $tag has no SHA256SUMS link.")
-        return Parsed.Ok(Release(tag, str(apk, "name")!!, apkUrl, str(apk, "size")?.toLongOrNull() ?: -1, sumsUrl))
+        return Parsed.Ok(Release(tag, str(apk, "name")!!, apkUrl, str(apk, "size")?.toLongOrNull() ?: -1, sumsUrl, notes(str(o, "body"))))
+    }
+
+    /** The release notes as short lines: list items, or sentences of a one-line note. */
+    fun notes(body: String?): List<String> {
+        if (body.isNullOrBlank()) return emptyList()
+        val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        val items = lines.filter { it.startsWith("- ") || it.startsWith("* ") }.map { it.drop(2).trim() }
+        if (items.isNotEmpty()) return items.take(6)
+        return lines.joinToString(" ").split(Regex("(?<=[.;])\\s+")).map { it.trim().trimEnd('.', ';') }.filter { it.isNotEmpty() }.take(6)
     }
 
     /** The hash for one file in `sha256sum` output ("<hex>  name" or "<hex> *name"). */

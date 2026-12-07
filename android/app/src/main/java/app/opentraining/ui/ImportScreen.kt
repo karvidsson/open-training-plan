@@ -311,6 +311,3 @@ fun PlanSavedScreen(app: OpenTrainingApp, nav: NavController) {
         }
     }
 }
-
-@Suppress("unused")
-private val unusedColor = Color.Unspecified
