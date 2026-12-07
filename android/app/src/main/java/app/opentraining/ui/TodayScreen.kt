@@ -47,6 +47,7 @@ import app.opentraining.otp.Exercise
 import app.opentraining.otp.Item
 import app.opentraining.otp.Session
 import app.opentraining.otp.formatWeight
+import app.opentraining.update.UpdateCard
 import java.util.Calendar
 
 /** Monday-first index of today, 0..6. */
@@ -92,6 +93,7 @@ fun TodayScreen(app: OpenTrainingApp, nav: NavController) {
     val workouts by app.repo.workouts.collectAsState(initial = emptyList())
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        UpdateCard()
         val a = active
         if (a == null) {
             NoPlan(app, nav)

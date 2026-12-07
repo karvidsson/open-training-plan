@@ -116,7 +116,8 @@ fun ProfileScreen(repo: Repository, onReset: () -> Unit) {
         PrimaryButton("Save profile", enabled = p != saved) { repo.saveProfile(p); Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() }
 
         SectionLabel("Your data")
-        Text("Everything lives on this phone. The app has no internet permission.", style = Small, modifier = Modifier.padding(bottom = 12.dp))
+        Text(if (app.opentraining.update.UPDATES_AVAILABLE) "Everything lives on this phone. The app goes online only to check GitHub for updates, and the switch below turns that off."
+            else "Everything lives on this phone. The app has no internet permission.", style = Small, modifier = Modifier.padding(bottom = 12.dp))
         Column(verticalArrangement = gap) {
             SecondaryButton("Copy recent training for your AI", Icons.Filled.ContentCopy) {
                 scope.launch {
@@ -130,6 +131,8 @@ fun ProfileScreen(repo: Repository, onReset: () -> Unit) {
             SecondaryButton("Restore from backup", Icons.Filled.Upload) { openBackup.launch(arrayOf("application/json", "text/plain", "*/*")) }
             SecondaryButton("Reset app", Icons.Filled.DeleteForever) { confirmReset = true }
         }
+
+        app.opentraining.update.UpdateSettings()
 
         SectionLabel("About")
         Text("Open Training reads and writes Open Training Plan (OTP) 1.0, an open format any AI can write.", style = Small)

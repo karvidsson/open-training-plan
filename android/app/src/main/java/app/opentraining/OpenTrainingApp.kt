@@ -18,5 +18,6 @@ class OpenTrainingApp : Application() {
         super.onCreate()
         repo = Repository(this)
         workout = WorkoutController(this, repo, scope)
+        app.opentraining.update.onAppStart(this)
     }
 }

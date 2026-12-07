@@ -1,6 +1,15 @@
 # Open Training for Android
 
-The reference app for the [Open Training Plan](../README.md) format: build a plan with any AI, import it, train, track progress. Fully local: no account, no server, and no `INTERNET` permission. Videos and searches open in the YouTube app or your browser.
+The reference app for the [Open Training Plan](../README.md) format: build a plan with any AI, import it, train, track progress. Fully local: no account, no server, no analytics. Videos and searches open in the YouTube app or your browser.
+
+## Privacy and network
+
+Your profile, plans and training history never leave the phone except inside text you copy or share yourself.
+
+There are two builds:
+
+- **direct** (the APK on [GitHub Releases](https://github.com/karvidsson/open-training-plan/releases)) goes online for one thing only: checking GitHub for a newer release, at most once a day, and downloading it when you tap install. The request is a plain `GET` of this repository's latest-release JSON and carries nothing about you. Turn it off with the "Check GitHub for updates" switch in Profile; with it off, the app makes no network requests at all. This build has the `INTERNET` and `REQUEST_INSTALL_PACKAGES` permissions for that.
+- **play** (for the Play Store) has no updater code and no `INTERNET` permission.
 
 ## What it does
 
@@ -14,6 +23,7 @@ The reference app for the [Open Training Plan](../README.md) format: build a pla
 - **Progress and history.** Per exercise, across every session it appears in: working weight, best set, estimated 1RM, a chart of the heaviest set per session, and recent sessions. Every finished session is stored as it was done.
 - **Your data.** Copy recent training as text for your AI, share the plan as OTP JSON, and export or restore a full backup file.
 - **Try an example.** The two plans in `spec/examples/` ship with the app.
+- **Updates (direct build).** Checks this repository's latest GitHub release, compares its `vX.Y.Z` tag with the installed version, downloads the `.apk`, refuses it unless its SHA-256 matches the release's `SHA256SUMS`, and hands it to Android's installer, where you tap Update. A card on Today says when an update is waiting; Profile has the switch, the current version and "Check for updates now".
 
 The protocol files (`spec/prompts`, `spec/examples`, `spec/catalogue`, `spec/schema`) are packaged straight from `../spec`, so the app and the published spec stay the same.
 
@@ -28,15 +38,17 @@ Needs JDK 17 or newer and the Android SDK (platform 36).
 ```sh
 cd android
 echo "sdk.dir=/path/to/android/sdk" > local.properties   # or set ANDROID_HOME
-./gradlew assembleDebug testDebugUnitTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDirectDebug testDirectDebugUnitTest testPlayDebugUnitTest
+adb install -r app/build/outputs/apk/direct/debug/app-direct-debug.apk
 ```
 
 Release builds are signed from the environment; no keystore lives in this repository:
 
 ```sh
-OT_KEYSTORE=/path/to/release.jks OT_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
+OT_KEYSTORE=/path/to/release.keystore OT_KEYSTORE_PASSWORD=... OT_KEY_ALIAS=... ./gradlew assembleDirectRelease assemblePlayRelease
 ```
+
+To publish a direct release, `scripts/release.sh 0.1.2 "What changed"` sets the version (`version.properties`; versionCode is `major*10000 + minor*100 + patch`), runs the tests, builds and signs `directRelease`, writes `open-training-0.1.2.apk` and `SHA256SUMS`, commits the version, and creates the `v0.1.2` GitHub release with both files. It reads the signing variables from `~/.config/opentraining/release.env` (or `OT_ENV_FILE`). Every release must use the same key, or installed copies cannot update.
 
 ## Layout
 
@@ -46,6 +58,9 @@ OT_KEYSTORE=/path/to/release.jks OT_KEYSTORE_PASSWORD=... ./gradlew assembleRele
 | `app/src/main/java/app/opentraining/training/` | Progression rules and the workout in progress |
 | `app/src/main/java/app/opentraining/data/` | Room database, profile, backup |
 | `app/src/main/java/app/opentraining/ui/` | Compose screens |
-| `app/src/test/` | Unit tests: every example in `spec/examples` imports, malformed plans give clear errors, progression rules |
+| `app/src/direct/` | The GitHub Releases updater and its permissions |
+| `app/src/play/` | No-op stand-ins for the updater |
+| `scripts/release.sh` | Build, sign and publish a direct release |
+| `app/src/test/`, `app/src/testDirect/` | Unit tests: every example in `spec/examples` imports, malformed plans give clear errors, progression rules, update version checks, release parsing and SHA-256 |
 
 Kotlin, Jetpack Compose (Material 3), Room, kotlinx.serialization. minSdk 26, targetSdk 36.
