@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/karvidsson/open-training-plan/spec/schema/otp-v1.schema.json",
+  "$id": "https://github.com/opentraining/open-training-plan/spec/schema/otp-v1.schema.json",
   "title": "Open Training Plan v1",
   "description": "A training plan any AI can write and any app can import: sessions with warm-up, exercises and cool-down, a weekly schedule, and a revision history.",
   "type": "object",

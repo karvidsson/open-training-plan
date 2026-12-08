@@ -8,7 +8,7 @@ Your profile, plans and training history never leave the phone except inside tex
 
 There are two builds:
 
-- **direct** (the APK on [GitHub Releases](https://github.com/karvidsson/open-training-plan/releases)) goes online for one thing only: checking GitHub for a newer release, at most once a day, and downloading it when you tap install. The request is a plain `GET` of this repository's latest-release JSON and carries nothing about you. Turn it off with the "Check GitHub for updates" switch in Profile; with it off, the app makes no network requests at all. This build has the `INTERNET` and `REQUEST_INSTALL_PACKAGES` permissions for that.
+- **direct** (the APK on [GitHub Releases](https://github.com/opentraining/open-training-plan/releases)) goes online for one thing only: checking GitHub for a newer release, at most once a day, and downloading it when you tap install. The request is a plain `GET` of this repository's latest-release JSON and carries nothing about you. Turn it off with the "Check GitHub for updates" switch in Profile; with it off, the app makes no network requests at all. This build has the `INTERNET` and `REQUEST_INSTALL_PACKAGES` permissions for that.
 - **play** (for the Play Store) has no updater code and no `INTERNET` permission.
 
 ## What it does

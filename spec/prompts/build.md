@@ -4,9 +4,9 @@ The app fills in the {braces} from the user's profile, then the user copies this
 
 ```
 Write me a training plan in Open Training Plan 1.0 format.
-Rules: https://github.com/karvidsson/open-training-plan/blob/main/spec/AI-GUIDE.md
-Schema: https://github.com/karvidsson/open-training-plan/blob/main/spec/schema/otp-v1.schema.json
-Exercise ids: https://github.com/karvidsson/open-training-plan/blob/main/spec/catalogue/exercises.json
+Rules: https://github.com/opentraining/open-training-plan/blob/main/spec/AI-GUIDE.md
+Schema: https://github.com/opentraining/open-training-plan/blob/main/spec/schema/otp-v1.schema.json
+Exercise ids: https://github.com/opentraining/open-training-plan/blob/main/spec/catalogue/exercises.json
 
 About me:
 - Age: {age}

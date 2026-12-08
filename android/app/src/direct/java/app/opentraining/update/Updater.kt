@@ -37,7 +37,7 @@ sealed interface UpdateState {
  * the releases/latest JSON, and, when the user taps install, the APK and its SHA256SUMS.
  */
 object Updater {
-    private const val LATEST = "https://api.github.com/repos/karvidsson/open-training-plan/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/opentraining/open-training-plan/releases/latest"
     private const val DAY = 24L * 3600 * 1000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

@@ -129,7 +129,7 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
                     ListRow("Updates", "v${BuildConfig.VERSION_NAME} · ${updateStatus()}", Icons.Filled.Download, onClick = { nav.navigate("updates") })
                     RowDivider()
                 }
-                ListRow("About Open Training Plan (OTP)", icon = Icons.Filled.Info, onClick = { ctx.openUrl("https://github.com/karvidsson/open-training-plan") })
+                ListRow("About Open Training Plan (OTP)", icon = Icons.Filled.Info, onClick = { ctx.openUrl("https://github.com/opentraining/open-training-plan") })
             }
             Spacer(Modifier.height(12.dp))
             Card(padding = 0.dp) {

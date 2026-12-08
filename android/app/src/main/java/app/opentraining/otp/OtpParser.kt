@@ -26,7 +26,7 @@ sealed interface ImportResult {
                 appendLine("The Open Training Plan JSON you gave me does not import. Problems:")
                 errors.forEach { appendLine("- $it") }
                 appendLine()
-                appendLine("Rules: https://github.com/karvidsson/open-training-plan/blob/main/spec/AI-GUIDE.md")
+                appendLine("Rules: https://github.com/opentraining/open-training-plan/blob/main/spec/AI-GUIDE.md")
                 append("Return the whole corrected plan as one JSON code block.")
             }
     }
