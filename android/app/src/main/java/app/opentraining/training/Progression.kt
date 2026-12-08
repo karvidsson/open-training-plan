@@ -32,7 +32,10 @@ object Progression {
             "linear" -> {
                 val add = rule.add ?: 0.0
                 val success = allSets && done.all { it >= current.reps }
-                if (success) {
+                if (success && weight == null && ex.isBodyweight && ex.durationS == null) {
+                    // Bodyweight: nothing to add to the bar, so progress one rep at a time.
+                    Outcome(Target(null, current.reps + 1, 0), "${ex.name}: ${current.reps} -> ${current.reps + 1} reps next time")
+                } else if (success) {
                     val nw = weight?.let { round(it + add, units) }
                     Outcome(Target(nw, current.reps, 0), change(ex.name, weight, nw, units))
                 } else {

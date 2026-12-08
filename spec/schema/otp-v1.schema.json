@@ -239,6 +239,13 @@
           "minimum": 0,
           "description": "Per set, in the plan's units. Null when unknown: never guess."
         },
+        "bodyweight": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "True for movements done with body weight (push-up, pull-up, plank). Leave weight null, or set it to extra load such as a weighted vest. Apps then never ask for a weight."
+        },
         "per_side": {
           "type": "boolean"
         },

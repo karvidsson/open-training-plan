@@ -61,6 +61,8 @@ data class Exercise(
     @SerialName("reps_max") val repsMax: Int? = null,
     @SerialName("duration_s") val durationS: Int? = null,
     val weight: Double? = null,
+    /** True: done with body weight (any "weight" is extra load, e.g. a weighted pull-up). */
+    val bodyweight: Boolean? = null,
     @SerialName("per_side") val perSide: Boolean = false,
     @SerialName("rest_s") val restS: Int? = null,
     val rpe: Double? = null,
@@ -71,10 +73,44 @@ data class Exercise(
     /** True when the JSON said `"weight": null`: the AI did not know, so the app asks. */
     @Transient val weightExplicitNull: Boolean = false,
 ) {
+    /**
+     * Done with body weight and no extra load: the plan says so, or (when it says nothing
+     * and gives no weight) the exercise is a known bodyweight movement.
+     */
+    val isBodyweight: Boolean
+        get() = when (bodyweight) {
+            true -> weight == null
+            false -> false
+            null -> weight == null && Bodyweight.looksLike(exerciseId, name)
+        }
+
     /** A weight is expected (but may be unknown) for this exercise. */
     val isWeighted: Boolean
-        get() = weight != null || weightExplicitNull ||
-            progression?.type == "linear" || progression?.type == "double"
+        get() = !isBodyweight && (weight != null || weightExplicitNull ||
+            progression?.type == "linear" || progression?.type == "double")
+}
+
+/** Recognises bodyweight movements so the app never asks "what weight?" for a push-up. */
+object Bodyweight {
+    /** Catalogue ids marked "bodyweight": true in spec/catalogue/exercises.json. */
+    val ids = setOf("push_up", "pull_up", "chin_up", "dip", "plank", "plank.side", "dead_bug", "box_jump")
+
+    private val words = Regex(
+        "\\b(push[ -]?ups?|press[ -]?ups?|pull[ -]?ups?|chin[ -]?ups?|dips?|planks?|dead[ -]?bugs?|bird[ -]?dogs?|" +
+            "burpees?|sit[ -]?ups?|crunch(es)?|mountain climbers?|hollow (body|hold|rock)s?|superman|" +
+            "air squats?|bodyweight|body weight|jumping jacks?|(box|broad|squat|tuck) jumps?|bear crawls?|" +
+            "glute bridges?|wall sits?|inchworms?|leg raises?|v[ -]?ups?|flutter kicks?|copenhagen)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Equipment words that mean the movement is loaded even if its name sounds bodyweight. */
+    private val loaded = Regex("\\b(barbell|dumbbell|kettlebell|cable|machine|weighted|band|banded|med ?ball|landmine|smith|sled)\\b", RegexOption.IGNORE_CASE)
+
+    fun looksLike(exerciseId: String?, name: String): Boolean {
+        if (exerciseId != null && exerciseId in ids) return true
+        if (exerciseId != null && !exerciseId.startsWith("custom:")) return false
+        return words.containsMatchIn(name) && !loaded.containsMatchIn(name)
+    }
 }
 
 @Serializable

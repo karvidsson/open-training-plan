@@ -90,12 +90,14 @@
     {
       "id": "push_up",
       "name": "Push-Up",
-      "group": "push"
+      "group": "push",
+      "bodyweight": true
     },
     {
       "id": "dip",
       "name": "Dip",
-      "group": "push"
+      "group": "push",
+      "bodyweight": true
     },
     {
       "id": "row.barbell",
@@ -115,12 +117,14 @@
     {
       "id": "pull_up",
       "name": "Pull-Up",
-      "group": "pull"
+      "group": "pull",
+      "bodyweight": true
     },
     {
       "id": "chin_up",
       "name": "Chin-Up",
-      "group": "pull"
+      "group": "pull",
+      "bodyweight": true
     },
     {
       "id": "lat_pulldown",
@@ -150,17 +154,20 @@
     {
       "id": "plank",
       "name": "Plank",
-      "group": "core"
+      "group": "core",
+      "bodyweight": true
     },
     {
       "id": "plank.side",
       "name": "Side Plank",
-      "group": "core"
+      "group": "core",
+      "bodyweight": true
     },
     {
       "id": "dead_bug",
       "name": "Dead Bug",
-      "group": "core"
+      "group": "core",
+      "bodyweight": true
     },
     {
       "id": "farmer_carry",
@@ -180,7 +187,8 @@
     {
       "id": "box_jump",
       "name": "Box Jump",
-      "group": "power"
+      "group": "power",
+      "bodyweight": true
     },
     {
       "id": "kettlebell.swing",

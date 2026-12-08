@@ -80,7 +80,8 @@ data class TargetLine(val text: String, val needsWeight: Boolean)
 fun targetLine(e: Exercise, st: ExerciseStateRow?, units: String): TargetLine {
     val w = st?.weight ?: e.weight
     return when {
-        w != null -> TargetLine("${setsReps(e, st)} · ${formatWeight(w)} $units", false)
+        w != null -> TargetLine("${setsReps(e, st)} · ${if (e.bodyweight == true) "bodyweight + " else ""}${formatWeight(w)} $units", false)
+        e.isBodyweight -> TargetLine("${setsReps(e, st)} · bodyweight", false)
         e.isWeighted -> TargetLine("${setsReps(e, st)} · weight: set on first use", true)
         else -> TargetLine(setsReps(e, st), false)
     }

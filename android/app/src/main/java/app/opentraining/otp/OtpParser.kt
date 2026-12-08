@@ -212,7 +212,7 @@ private class Validator(val errors: MutableList<String>, val warnings: MutableLi
     private fun exercise(el: JsonElement, sessionWhere: String, index: Int) {
         val o = el as? JsonObject ?: return err("$sessionWhere exercise ${index + 1} must be an object.")
         val w = label(o, sessionWhere, "$sessionWhere exercise ${index + 1}")
-        allowed(o, setOf("exercise_id", "name", "sets", "reps", "reps_max", "duration_s", "weight", "per_side",
+        allowed(o, setOf("exercise_id", "name", "sets", "reps", "reps_max", "duration_s", "weight", "bodyweight", "per_side",
             "rest_s", "rpe", "tempo", "progression", "video", "notes"), w)
         exerciseId(o, w)
         string(o, "name", w, required = true, nonEmpty = true)
@@ -226,6 +226,7 @@ private class Validator(val errors: MutableList<String>, val warnings: MutableLi
         string(o, "notes", w)
         bool(o, "per_side", w)
         o["weight"]?.let { if (it !is JsonNull) number(it, "weight", w, min = 0.0) }
+        if (o["bodyweight"] != null && o["bodyweight"] !is JsonNull) bool(o, "bodyweight", w)
         o["rpe"]?.let { number(it, "rpe", w, min = 1.0, max = 10.0) }
         o["progression"]?.let { progression(it, w) }
         o["video"]?.let { video(it, w) }

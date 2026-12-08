@@ -23,6 +23,7 @@ You are writing a training plan in Open Training Plan (OTP) 1.0 format. The user
 - Use an `exercise_id` from `spec/catalogue/exercises.json` when one fits. Otherwise use `custom:<slug>`, e.g. `custom:banded_hip_rotation`.
 - Always give `name`, `sets`, `reps`. Use `reps_max` for a range (8-12). Timed holds use `duration_s`.
 - `weight`: only if the user told you a working weight. Otherwise `null`. **Never guess.**
+- `bodyweight: true` for movements done with body weight (push-ups, pull-ups, planks, dead bugs, box jumps). Leave `weight` out, or use it only for extra load such as a vest or a weighted belt. Catalogue entries marked `"bodyweight": true` default to this.
 - `per_side: true` for unilateral work.
 - `rest_s` between sets.
 - `progression`:
