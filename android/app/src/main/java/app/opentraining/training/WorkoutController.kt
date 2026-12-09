@@ -298,6 +298,10 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 val ex = session.exercises.getOrNull(de.index)?.using(de.load) ?: continue
                 val old = db.states().get(de.stateKey)
                 old?.let { before += it }
+                // A first band run has no stored band target yet: the band it started on stands in, so the
+                // summary shows "Red → Green" and Undo puts Red back.
+                if (old == null && de.isBand && de.band != null)
+                    before += ExerciseStateRow(de.stateKey, de.name, null, de.targetReps, de.failStreak, d.startedAt, de.band)
                 val usedWeight = de.sets.firstNotNullOfOrNull { s -> s.weight.takeIf { s.reps != null } } ?: de.weight
                 val usedBand = de.sets.firstNotNullOfOrNull { s -> s.band.takeIf { s.reps != null } } ?: de.band
                 val out = if (de.isBand) Progression.nextBand(ex, Target(null, de.targetReps, old?.failStreak ?: de.failStreak, old?.band ?: de.band),

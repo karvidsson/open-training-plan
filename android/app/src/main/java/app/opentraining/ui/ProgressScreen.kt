@@ -160,7 +160,9 @@ fun FinishSummaryScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("${((wk.finishedAt - wk.startedAt) / 60000).coerceAtLeast(1)} min", "time", Modifier.weight(1f).fillMaxHeight())
                 StatTile("${Stats.doneSets(sets)}", "sets", Modifier.weight(1f).fillMaxHeight())
-                StatTile("%,d %s".format(Stats.volume(sets).toLong(), wk.units), "volume", Modifier.weight(1.3f).fillMaxHeight())
+                // Bands have no kg: a band-only workout shows no volume rather than "0 kg".
+                val volume = Stats.volume(sets)
+                StatTile(if (volume == 0.0 && sets.any { it.band != null }) "–" else "%,d %s".format(volume.toLong(), wk.units), "volume", Modifier.weight(1.3f).fillMaxHeight())
             }
             bests.forEach { (k, v) ->
                 val name = sets.firstOrNull { it.exerciseKey == k }?.exerciseName ?: k
@@ -320,12 +322,13 @@ fun ExerciseScreen(app: OpenTrainingApp, nav: NavController, key: String) {
     val states by app.repo.states.collectAsState(initial = emptyMap())
     val bands = LocalLoads.current.bands
     var metric by remember { mutableStateOf(Metric.Heaviest) }
-    val all = sets.groupBy { it.workoutId }.values.map { l -> l.sortedBy { it.setIndex } }
+    // Sessions where the exercise was skipped entirely have nothing to chart.
+    val all = sets.groupBy { it.workoutId }.values.map { l -> l.sortedBy { it.setIndex } }.filter { l -> l.any { (it.reps ?: 0) > 0 } }
     // Band runs never count as kg: they get their own section, and the weight chart only plots weights.
     val bandRuns = all.filter { l -> l.any { it.band != null } }
     val runs = all.filter { l -> l.none { it.band != null } }
-    val units = all.lastOrNull()?.first()?.units ?: "kg"
-    val name = all.lastOrNull()?.first()?.exerciseName ?: ""
+    val units = sets.lastOrNull()?.units ?: "kg"
+    val name = sets.lastOrNull()?.exerciseName ?: ""
     fun done(l: List<app.opentraining.data.SetWithDate>) = l.filter { (it.reps ?: 0) > 0 }
     val values = runs.map { l ->
         val d = done(l)

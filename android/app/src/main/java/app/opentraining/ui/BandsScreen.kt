@@ -68,8 +68,8 @@ fun BandsScreen(app: OpenTrainingApp, nav: NavController) {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(b.name, style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
-                            Text(listOfNotNull(b.color.replaceFirstChar { it.uppercase() }.takeIf { b.label != null && b.label.isNotBlank() },
-                                levelText(BandLevel.of(i, bands.size))).joinToString(" · "), style = Support)
+                            val sub = listOfNotNull(b.color.replaceFirstChar { it.uppercase() }.takeIf { !b.label.isNullOrBlank() }, levelText(i, bands.size))
+                            if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = Support)
                         }
                         IconButton(onClick = { save(bands.move(i, i - 1)) }, enabled = i > 0) {
                             Icon(Icons.Filled.KeyboardArrowUp, "Lighter", tint = if (i > 0) C.text else C.line)
@@ -100,11 +100,11 @@ fun BandsScreen(app: OpenTrainingApp, nav: NavController) {
     }
 }
 
-private fun levelText(level: String) = when (level) {
-    "light" -> "plan level: light"
-    "medium" -> "plan level: medium"
-    "heavy" -> "plan level: heavy"
-    else -> "plan level: extra heavy"
+/** Which plan levels land on the band at [i]: "Plan's medium band". Bands in between get none. */
+private fun levelText(i: Int, count: Int): String? {
+    val names = mapOf("light" to "light", "medium" to "medium", "heavy" to "heavy", "x-heavy" to "extra-heavy")
+    val levels = BandLevel.all.filter { BandLevel.position(it, count) == i }.map { names.getValue(it) }
+    return if (levels.isEmpty()) null else "Plan's ${levels.joinToString(" and ")} band"
 }
 
 private fun <T> List<T>.move(from: Int, to: Int): List<T> {
