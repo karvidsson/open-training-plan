@@ -189,7 +189,7 @@ private fun ReviewPlan(app: OpenTrainingApp, nav: NavController, r: ImportResult
                 Text(displayName(s.name), style = H2)
                 Text(listOfNotNull(if (s.warmup.isNotEmpty()) "Warm-up ${warmupMinutes(s)} min" else null, "${s.exercises.size} exercises", "≈ ${estMinutes(s)} min")
                     .joinToString(" · "), style = Support, modifier = Modifier.padding(bottom = 4.dp))
-                SessionList(s, { states[app.repo.exerciseKey(it)] }, plan.units, limit = 4, warmup = false)
+                SessionList(s, { states[app.repo.stateKey(it)] }, plan.units, limit = 4, warmup = false)
             }
             r.warnings.filterNot { it.contains("schedule has", true) }.forEach { Text(it, style = Support, modifier = Modifier.padding(top = 10.dp)) }
             plan.disclaimer?.let { Text(it, style = Support, modifier = Modifier.padding(top = 12.dp)) }

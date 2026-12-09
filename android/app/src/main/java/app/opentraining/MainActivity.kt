@@ -74,6 +74,10 @@ import app.opentraining.ui.Kind
 import app.opentraining.ui.Btn
 import app.opentraining.ui.OnboardingScreen
 import app.opentraining.ui.OpenTrainingTheme
+import app.opentraining.ui.Loads
+import app.opentraining.ui.LocalLoads
+import app.opentraining.ui.BandsScreen
+import androidx.compose.runtime.CompositionLocalProvider
 import app.opentraining.ui.PlanSavedScreen
 import app.opentraining.ui.PlanScreen
 import app.opentraining.ui.ProfileEditScreen
@@ -97,7 +101,12 @@ class MainActivity : ComponentActivity() {
         val app = application as OpenTrainingApp
         setContent {
             OpenTrainingTheme {
-                Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { AppNav(app) }
+                val bands by app.repo.bands.collectAsState()
+                val choices by app.repo.loadChoices.collectAsState()
+                val loads = remember(bands, choices) { Loads(bands, choices, app.repo::exerciseKey, app.repo::setLoadChoice) }
+                CompositionLocalProvider(LocalLoads provides loads) {
+                    Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { AppNav(app) }
+                }
             }
         }
     }
@@ -172,6 +181,7 @@ private fun AppNav(app: OpenTrainingApp) {
             composable("workout") { WorkoutScreen(app, nav) }
             composable("summary/{id}", listOf(navArgument("id") { type = NavType.LongType })) { FinishSummaryScreen(app, nav, it.arguments!!.getLong("id")) }
             composable("settings") { SettingsScreen(app, nav) }
+            composable("bands") { BandsScreen(app, nav) }
             composable("profile") { ProfileEditScreen(app.repo, nav) }
             composable("backup") { BackupScreen(app, nav) }
             composable("updates") { UpdatesScreen { nav.popBackStack() } }

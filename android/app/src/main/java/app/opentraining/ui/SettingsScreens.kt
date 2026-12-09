@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
@@ -120,6 +121,9 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
                 ListRow("Default rest", "From the plan, else ${YouTube.clock(rest)}", Icons.Filled.Timer, onClick = { pickRest = true })
                 RowDivider()
                 ListRow("Cable & machine steps", "${formatWeight(stackStep)} $units, unless set on the exercise", Icons.Filled.Tune, onClick = { pickStep = true })
+                RowDivider()
+                val bands by app.repo.bands.collectAsState()
+                ListRow("My bands", bands.joinToString(" · ") { it.name }.ifEmpty { "None yet" }, Icons.Filled.Palette, onClick = { nav.navigate("bands") })
             }
             SectionLabel("Your data")
             Card(padding = 0.dp) {

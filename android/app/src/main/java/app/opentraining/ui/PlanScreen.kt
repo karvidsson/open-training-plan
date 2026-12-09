@@ -128,10 +128,11 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                 Text(displayName(s.name), style = H2)
                 Text(listOfNotNull(if (s.warmup.isNotEmpty()) "Warm-up ${warmupMinutes(s)} min" else null, "${s.exercises.size} exercises", "≈ ${estMinutes(s)} min")
                     .joinToString(" · "), style = Support, modifier = Modifier.padding(bottom = 4.dp))
-                SessionList(s, { states[app.repo.exerciseKey(it)] }, a.plan.units, warmup = false,
+                SessionList(s, { states[app.repo.stateKey(it)] }, a.plan.units, warmup = false, switchable = true,
                     extra = { e ->
                         listOfNotNull(
-                            e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p -> "+${formatWeight(p.add!!)} ${a.plan.units} when all reps hit" },
+                            e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { p ->
+                                if (e.isBand) "next band when all reps hit" else "+${formatWeight(p.add!!)} ${a.plan.units} when all reps hit" },
                             "new".takeIf { prevKeys.isNotEmpty() && app.repo.exerciseKey(e) !in prevKeys },
                         ).joinToString(" · ").ifEmpty { null }
                     },

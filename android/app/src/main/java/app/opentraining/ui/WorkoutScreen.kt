@@ -69,6 +69,10 @@ import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import app.opentraining.OpenTrainingApp
 import app.opentraining.otp.Exercise
+import app.opentraining.otp.Load
+import app.opentraining.training.Bands
+import app.opentraining.training.UserBand
+import androidx.compose.foundation.layout.FlowRow
 import app.opentraining.otp.Session
 import app.opentraining.otp.Stack
 import app.opentraining.otp.YouTube
@@ -134,6 +138,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
     app.repo.steps.collectAsState().value
     val stepOf = { de: DraftExercise -> app.repo.weightStep(de.key, session.exercises.getOrNull(de.index), units) }
     val pickStep = { de: DraftExercise, v: Double -> app.repo.setWeightStep(de.key, session.exercises.getOrNull(de.index), units, v) }
+    val bands = LocalLoads.current.bands
     val elapsed = YouTube.clock(((System.currentTimeMillis() - d.startedAt) / 1000).toInt() + (now and 0).toInt())
     val cur = d.current
 
@@ -158,7 +163,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
             if (!d.warmupClosed && session.warmup.isNotEmpty()) {
                 WarmupCard(app, session, d, itemTimer, now)
                 Text("MAIN SETS", style = Label, modifier = Modifier.padding(top = 8.dp))
-                d.exercises.take(2).forEachIndexed { i, de -> Collapsed(i + 1, de, session.exercises.getOrNull(de.index), units, false) { } }
+                d.exercises.take(2).forEachIndexed { i, de -> Collapsed(i + 1, de, session.exercises.getOrNull(de.index), units, bands, false) { } }
                 if (d.exercises.size > 2) Text("+ ${d.exercises.size - 2} more exercises", style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(4.dp))
             } else {
                 if (session.warmup.isNotEmpty()) DoneRow("Warm-up", d.warmupDone.count { it }.let { n -> if (n == 0) "Skipped" else "$n of ${d.warmupDone.size}" })
@@ -166,10 +171,10 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
                     val e = session.exercises.getOrNull(de.index) ?: return@forEachIndexed
                     val done = de.sets.all { it.reps != null }
                     when {
-                        ei == cur -> CurrentExercise(ei, d, de, e, units, stepOf(de), onVideo = { video = e }, onEdit = { si -> edit = ei to si },
-                            onLog = { si -> app.workout.logSet(session, ei, si) })
-                        done -> DoneRow(de.name, doneSummary(de, units), onClick = { app.workout.focus(ei); edit = ei to 0 })
-                        else -> Collapsed(ei + 1, de, e, units, true) { app.workout.focus(ei) }
+                        ei == cur -> CurrentExercise(ei, d, de, e.using(de.load), units, stepOf(de), bands, onVideo = { video = e }, onEdit = { si -> edit = ei to si },
+                            onLog = { si -> app.workout.logSet(session, ei, si) }, onSwitch = { l -> app.workout.switchLoad(session, ei, l) })
+                        done -> DoneRow(de.name, doneSummary(de, units, bands), onClick = { app.workout.focus(ei); edit = ei to 0 })
+                        else -> Collapsed(ei + 1, de, e, units, bands, true) { app.workout.focus(ei) }
                     }
                 }
                 if (session.cooldown.isNotEmpty() && d.allDone) {
@@ -190,7 +195,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
                     Btn("Start main sets", Kind.Primary, Icons.AutoMirrored.Filled.ArrowForward, Modifier.weight(0.55f)) { app.workout.closeWarmup() }
                 }
             }
-            r != null -> RestPanel(d, r, now, onMinus = { app.workout.adjustRest(-15) }, onPlus = { app.workout.adjustRest(15) }) { app.workout.stopRest() }
+            r != null -> RestPanel(d, r, now, bands, onMinus = { app.workout.adjustRest(-15) }, onPlus = { app.workout.adjustRest(15) }) { app.workout.stopRest() }
             d.allDone -> Dock {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CheckCircleOutline, null, tint = C.ok, modifier = Modifier.size(18.dp))
@@ -204,7 +209,8 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
                 val si = de.sets.indexOfFirst { it.reps == null }
                 val e = session.exercises.getOrNull(de.index)
                 val reps = if (e?.durationS != null) "${e.durationS} s" else "${de.targetReps}"
-                Btn("Log set ${si + 1} · $reps${de.weight?.let { " × ${formatWeight(it)} $units" } ?: ""}", Kind.Primary, Icons.Filled.Check, height = 64.dp) {
+                val load = if (de.isBand) " · ${Bands.byId(bands, de.band)?.name ?: "no"} band" else de.weight?.let { " × ${formatWeight(it)} $units" } ?: ""
+                Btn("Log set ${si + 1} · $reps$load", Kind.Primary, Icons.Filled.Check, height = 64.dp) {
                     app.workout.logSet(session, cur, si)
                 }
             }
@@ -220,9 +226,9 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
 
     edit?.let { (ei, si) ->
         val de = d.exercises[ei]
-        EditSetSheet(de, si, units, WeightSteps(units, stepOf(de)) { v -> pickStep(de, v) }, onDismiss = { edit = null },
-            onClear = { app.workout.clearSet(ei, si); edit = null }) { reps, w, carry ->
-            app.workout.saveSet(session, ei, si, reps, w, carry); edit = null
+        EditSetSheet(de, si, units, WeightSteps(units, stepOf(de)) { v -> pickStep(de, v) }, bands, onDismiss = { edit = null },
+            onClear = { app.workout.clearSet(ei, si); edit = null }) { reps, w, band, carry ->
+            app.workout.saveSet(session, ei, si, reps, w, carry, band); edit = null
         }
     }
 
@@ -248,7 +254,12 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
     }
 }
 
-private fun doneSummary(de: DraftExercise, units: String): String {
+private fun doneSummary(de: DraftExercise, units: String, bands: List<UserBand>): String {
+    if (de.isBand) {
+        val b = Bands.byId(bands, de.sets.firstNotNullOfOrNull { it.band } ?: de.band)
+        val reps = de.sets.joinToString(", ") { it.reps?.toString() ?: "–" }
+        return "${b?.name ?: "No"} band × " + (if (de.durationS != null) "${de.sets.count { (it.reps ?: 0) > 0 }} of ${de.sets.size} × ${de.durationS} s" else reps)
+    }
     val w = de.sets.firstNotNullOfOrNull { it.weight }
     if (de.durationS != null) {
         val held = de.sets.count { (it.reps ?: 0) > 0 }
@@ -278,7 +289,7 @@ private fun DoneRow(title: String, sub: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun Collapsed(n: Int, de: DraftExercise, e: Exercise?, units: String, enabled: Boolean, onClick: () -> Unit) {
+private fun Collapsed(n: Int, de: DraftExercise, e: Exercise?, units: String, bands: List<UserBand>, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(C.surface, RoundedCornerShape(18.dp)).clickable(enabled = enabled, onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,14 +299,19 @@ private fun Collapsed(n: Int, de: DraftExercise, e: Exercise?, units: String, en
         Column(Modifier.weight(1f)) {
             Text(de.name, style = Body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), maxLines = 2)
             val reps = if (e?.durationS != null) "${e.durationS} s" else "${de.targetReps}"
-            Text("${de.sets.size} × $reps${if (e?.perSide == true) " each side" else ""}${de.weight?.let { " · ${formatWeight(it)} $units" } ?: ""}" +
-                (de.sets.count { it.reps != null }.takeIf { it > 0 }?.let { " · $it done" } ?: ""), style = Support)
+            val head = "${de.sets.size} × $reps${if (e?.perSide == true) " each side" else ""}"
+            val doneText = de.sets.count { it.reps != null }.takeIf { it > 0 }?.let { " · $it done" } ?: ""
+            if (de.isBand) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$head · ", style = Support)
+                BandChip(Bands.byId(bands, de.band), "band$doneText")
+            } else Text("$head${de.weight?.let { " · ${formatWeight(it)} $units" } ?: ""}$doneText", style = Support)
         }
     }
 }
 
 @Composable
-private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exercise, units: String, step: Double?, onVideo: () -> Unit, onEdit: (Int) -> Unit, onLog: (Int) -> Unit) {
+private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exercise, units: String, step: Double?, bands: List<UserBand>,
+                            onVideo: () -> Unit, onEdit: (Int) -> Unit, onLog: (Int) -> Unit, onSwitch: (Load) -> Unit) {
     val next = de.sets.indexOfFirst { it.reps == null }
     Card(border = C.line, padding = 16.dp) {
         Row(verticalAlignment = Alignment.Top) {
@@ -310,16 +326,25 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
         val bits = listOfNotNull(
             "${de.sets.size} × ${if (e.durationS != null) "${e.durationS} s" else de.targetReps}${if (e.perSide) " each side" else ""}",
             "rest ${YouTube.clock(e.restS ?: 120)}".takeIf { e.restS != 0 },
-            e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { "+${formatWeight(it.add!!)} $units when all reps hit" },
-            step?.takeIf { de.weight != null || de.weightUnknown }?.let { "${formatWeight(it)} $units steps" },
+            e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { if (de.isBand) "next band when all reps hit" else "+${formatWeight(it.add!!)} $units when all reps hit" },
+            step?.takeIf { !de.isBand && (de.weight != null || de.weightUnknown) }?.let { "${formatWeight(it)} $units steps" },
             if (de.weight == null && de.weightUnknown) "no weight in your plan yet" else null,
         )
         Text(bits.joinToString(" · "), style = Support.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))
         e.notes?.let { Text(it, style = Support, modifier = Modifier.padding(top = 4.dp)) }
+        val options = de.options.mapNotNull { Load.of(it) }
+        if (options.size > 1) {
+            val locked = de.sets.any { it.reps != null }
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                LoadSwitch(options, Load.of(de.load) ?: e.effectiveLoad, e, enabled = !locked, onPick = onSwitch)
+                if (locked) Text("  Logged this way today", style = Support)
+            }
+        }
+        val wCol = if (de.isBand) 96.dp else 76.dp
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SET", style = Label, modifier = Modifier.width(44.dp))
             Text("LAST TIME", style = Label, modifier = Modifier.weight(1f))
-            Text(units.uppercase(), style = Label, modifier = Modifier.width(76.dp), textAlign = TextAlign.Center)
+            Text(if (de.isBand) "BAND" else units.uppercase(), style = Label, modifier = Modifier.width(wCol), textAlign = TextAlign.Center)
             Spacer(Modifier.width(6.dp))
             Text(if (e.durationS != null) "SEC" else "REPS", style = Label, modifier = Modifier.width(64.dp), textAlign = TextAlign.Center)
             Spacer(Modifier.width(72.dp))
@@ -339,9 +364,10 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
                 Spacer(Modifier.width(12.dp))
                 Text(de.lastTime.getOrNull(si) ?: "–", style = Support.copy(fontSize = 15.sp), modifier = Modifier.weight(1f), maxLines = 1)
                 val w = if (done) s.weight else de.weight
-                Box(Modifier.width(76.dp).heightIn(min = 52.dp).background(if (isNext) C.surface2 else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onEdit(si) },
+                Box(Modifier.width(wCol).heightIn(min = 52.dp).background(if (isNext) C.surface2 else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onEdit(si) },
                     contentAlignment = Alignment.Center) {
-                    Text(w?.let { formatWeight(it) } ?: "–", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = C.text)
+                    if (de.isBand) BandChip(Bands.byId(bands, if (done) s.band ?: de.band else de.band), style = Body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), dot = 14.dp)
+                    else Text(w?.let { formatWeight(it) } ?: "–", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = C.text)
                 }
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.width(64.dp).heightIn(min = 52.dp).background(if (isNext) C.surface2 else Color.Transparent, RoundedCornerShape(12.dp)).clickable { onEdit(si) },
@@ -418,13 +444,14 @@ private fun CheckItem(name: String, detail: String, done: Boolean, onToggle: () 
 
 /** Replaces the Log button while resting: big countdown, −15 s, +15 s, Skip, and what comes next. */
 @Composable
-private fun RestPanel(d: WorkoutDraft, r: app.opentraining.training.Countdown, now: Long, onMinus: () -> Unit, onPlus: () -> Unit, onSkip: () -> Unit) {
+private fun RestPanel(d: WorkoutDraft, r: app.opentraining.training.Countdown, now: Long, bands: List<UserBand>, onMinus: () -> Unit, onPlus: () -> Unit, onSkip: () -> Unit) {
     val left = r.remainingS(now)
     Column(Modifier.fillMaxWidth().background(C.surface).padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("REST", style = Label.copy(color = C.accentText, fontSize = 14.sp), modifier = Modifier.weight(1f))
             r.next?.let { n -> d.exercises.getOrNull(n.exercise)?.let { e ->
-                Text("Next: set ${n.set + 1} of ${e.sets.size} · ${e.target}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}",
+                val load = if (e.isBand) " · ${Bands.byId(bands, e.band)?.name ?: "no"} band" else e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""
+                Text("Next: set ${n.set + 1} of ${e.sets.size} · ${e.target}$load",
                     style = Support.copy(fontSize = 15.sp), maxLines = 1)
             } }
         }
@@ -510,32 +537,58 @@ private fun StartingWeightSheet(de: DraftExercise, e: Exercise?, units: String, 
 }
 
 @Composable
-private fun EditSetSheet(de: DraftExercise, si: Int, units: String, steps: WeightSteps, onDismiss: () -> Unit, onClear: () -> Unit, onSave: (Int, Double?, Boolean) -> Unit) {
+private fun EditSetSheet(de: DraftExercise, si: Int, units: String, steps: WeightSteps, bands: List<UserBand>, onDismiss: () -> Unit, onClear: () -> Unit,
+                         onSave: (Int, Double?, String?, Boolean) -> Unit) {
     val s = de.sets[si]
     var w by remember(de.key, si) { mutableStateOf(s.weight ?: de.weight) }
+    var band by remember(de.key, si) { mutableStateOf(s.band ?: de.band) }
     var reps by remember(de.key, si) { mutableIntStateOf(s.reps ?: de.targetReps) }
     var carry by remember(de.key, si) { mutableStateOf(true) }
     val later = de.sets.withIndex().filter { it.index > si && it.value.reps == null }.map { it.index + 1 }
     Sheet(onDismiss) {
         Text("Set ${si + 1}", style = H2.copy(fontSize = 24.sp))
         Text(de.name, style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 16.dp))
-        WeightLabel(steps)
-        Stepper(w?.let { formatWeight(it) } ?: "–", if (w == null) "bodyweight" else "$units · ±${formatWeight(steps.shown)}",
-            { w = w?.let { steps.minus(it) } }, { w = steps.plus(w ?: 0.0) })
+        if (de.isBand) BandPicker(bands, band) { band = it }
+        else {
+            WeightLabel(steps)
+            Stepper(w?.let { formatWeight(it) } ?: "–", if (w == null) "bodyweight" else "$units · ±${formatWeight(steps.shown)}",
+                { w = w?.let { steps.minus(it) } }, { w = steps.plus(w ?: 0.0) })
+        }
         Text(if (de.durationS != null) "Holds of ${de.durationS} s done" else "Reps done", style = Support, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         Stepper("$reps", "planned ${de.targetReps}", { reps = (reps - 1).coerceAtLeast(0) }, { reps += 1 })
         if (later.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Use this weight for the remaining sets", style = Body)
-                Text("Set${if (later.size > 1) "s" else ""} ${later.joinToString(", ")} become${if (later.size > 1) "" else "s"} ${w?.let { "${formatWeight(it)} $units" } ?: "bodyweight"} too", style = Support)
+                Text(if (de.isBand) "Use this band for the remaining sets" else "Use this weight for the remaining sets", style = Body)
+                val what = if (de.isBand) "${Bands.byId(bands, band)?.name ?: "no"} band" else w?.let { "${formatWeight(it)} $units" } ?: "bodyweight"
+                Text("Set${if (later.size > 1) "s" else ""} ${later.joinToString(", ")} become${if (later.size > 1) "" else "s"} $what too", style = Support)
             }
             Toggle(carry) { carry = it }
         }
         Row(Modifier.padding(top = 20.dp), horizontalArrangement = gap) {
             Btn("Clear set", Kind.Ghost, modifier = Modifier.weight(0.4f), onClick = onClear)
-            Btn("Save set ${si + 1}", Kind.Primary, modifier = Modifier.weight(0.6f)) { onSave(reps, w, carry && later.isNotEmpty()) }
+            Btn("Save set ${si + 1}", Kind.Primary, modifier = Modifier.weight(0.6f)) { onSave(reps, if (de.isBand) null else w, if (de.isBand) band else null, carry && later.isNotEmpty()) }
         }
     }
+}
+
+/** The user's bands as tappable chips, lightest first; for band exercises instead of a weight stepper. */
+@Composable
+private fun BandPicker(bands: List<UserBand>, selected: String?, onPick: (String) -> Unit) {
+    Text("Band", style = Support, modifier = Modifier.padding(bottom = 8.dp))
+    if (bands.isEmpty()) { Text("No bands yet. Add yours in Settings › My bands.", style = Support.copy(color = C.warn)); return }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        bands.forEach { b ->
+            val on = b.id == selected
+            Row(Modifier.heightIn(min = 52.dp).background(if (on) C.accentSoft else C.surface2, RoundedCornerShape(50))
+                .then(if (on) Modifier.border(1.5.dp, C.accent, RoundedCornerShape(50)) else Modifier)
+                .clickable { onPick(b.id) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BandDot(b.color, 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(b.name, color = if (on) C.accentText else C.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    Text("Lightest first, as in Settings › My bands", style = Support, modifier = Modifier.padding(top = 8.dp))
 }
 
 /** The exercise's video and its moments; everything opens in YouTube. */

@@ -39,6 +39,8 @@ import app.opentraining.otp.Plan
 import app.opentraining.otp.Session
 import app.opentraining.otp.YouTube
 import app.opentraining.otp.formatWeight
+import app.opentraining.training.Bands
+import app.opentraining.training.UserBand
 import kotlinx.coroutines.delay
 
 @Composable
@@ -74,10 +76,12 @@ fun setsReps(e: Exercise, st: ExerciseStateRow?): String = buildString {
     if (e.perSide) append(" each side")
 }
 
-/** The target line under an exercise name; weight null and expected shows as needing input. */
-data class TargetLine(val text: String, val needsWeight: Boolean)
+/** The target line under an exercise name; weight null and expected shows as needing input. [band]: shown as a chip after the text. */
+data class TargetLine(val text: String, val needsWeight: Boolean, val band: UserBand? = null, val isBand: Boolean = false)
 
-fun targetLine(e: Exercise, st: ExerciseStateRow?, units: String): TargetLine {
+/** [e] resolved to the way the user does it (Loads.resolve); band exercises show their band, never a weight. */
+fun targetLine(e: Exercise, st: ExerciseStateRow?, units: String, bands: List<UserBand> = emptyList()): TargetLine {
+    if (e.isBand) return TargetLine("${setsReps(e, st)} ·", false, Bands.target(bands, st?.band, e.band), isBand = true)
     val w = st?.weight ?: e.weight
     return when {
         w != null -> TargetLine("${setsReps(e, st)} · ${if (e.bodyweight == true) "bodyweight + " else ""}${formatWeight(w)} $units", false)
@@ -89,14 +93,22 @@ fun targetLine(e: Exercise, st: ExerciseStateRow?, units: String): TargetLine {
 
 /** One numbered exercise in a plan list: name wraps to two lines, the target sits underneath (P17). */
 @Composable
-fun ExerciseLine(n: Int, e: Exercise, st: ExerciseStateRow?, units: String, extra: String? = null, trailing: (@Composable () -> Unit)? = null) {
-    val t = targetLine(e, st, units)
+fun ExerciseLine(n: Int, e: Exercise, st: ExerciseStateRow?, units: String, extra: String? = null, switchable: Boolean = false,
+                 trailing: (@Composable () -> Unit)? = null) {
+    val loads = LocalLoads.current
+    val t = targetLine(e, st, units, loads.bands)
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         NumberDot("$n")
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(e.name, style = Body.copy(fontSize = 17.sp), maxLines = 3)
-            Text(t.text + (extra?.let { " · $it" } ?: ""), style = Support.copy(fontSize = 15.sp, color = if (t.needsWeight) C.warn else C.muted))
+            val style = Support.copy(fontSize = 15.sp, color = if (t.needsWeight) C.warn else C.muted)
+            if (t.isBand) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t.text + " ", style = style)
+                BandChip(t.band, "band" + (extra?.let { " · $it" } ?: ""), style)
+            } else Text(t.text + (extra?.let { " · $it" } ?: ""), style = style)
+            if (switchable && e.options.isNotEmpty())
+                LoadSwitch(e.options, e.effectiveLoad, e, modifier = Modifier.padding(top = 6.dp)) { loads.choose(e, it) }
         }
         trailing?.invoke()
     }
@@ -117,14 +129,22 @@ fun WarmupLine(s: Session) {
     }
 }
 
-/** A session's exercises, collapsed after [limit] with "+ N more". */
+/**
+ * A session's exercises, collapsed after [limit]. Each exercise is shown the way the user does
+ * it (cable or band); [states] gets that resolved exercise, so band targets come from their own row.
+ * [switchable] shows the "Cable · Band" switch on exercises that offer one.
+ */
 @Composable
 fun SessionList(s: Session, states: (Exercise) -> ExerciseStateRow?, units: String, limit: Int = 99, warmup: Boolean = true,
-                extra: (Exercise) -> String? = { null }, trailing: (@Composable (Exercise) -> Unit)? = null) {
+                extra: (Exercise) -> String? = { null }, switchable: Boolean = false, trailing: (@Composable (Exercise) -> Unit)? = null) {
     var open by remember(s.key) { mutableStateOf(false) }
+    val loads = LocalLoads.current
     if (warmup) WarmupLine(s)
     val shown = if (open) s.exercises else s.exercises.take(limit)
-    shown.forEachIndexed { i, e -> ExerciseLine(i + 1, e, states(e), units, extra(e), trailing?.let { { it(e) } }) }
+    shown.forEachIndexed { i, plain ->
+        val e = loads.resolve(plain)
+        ExerciseLine(i + 1, e, states(e), units, extra(e), switchable, trailing?.let { { it(e) } })
+    }
     if (s.exercises.size > shown.size) {
         Text("+ ${s.exercises.size - shown.size} more", color = C.accentText, fontSize = 16.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.clickable { open = true }.padding(vertical = 8.dp))

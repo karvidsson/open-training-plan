@@ -190,11 +190,11 @@ fun TodayScreen(app: OpenTrainingApp, nav: NavController) {
             when {
                 d != null -> InProgress(app, nav, d)
                 w.doneToday != null -> DoneToday(app, nav, a, w, w.doneToday, workouts, allSets, session, states)
-                restDay -> RestDay(a, w, session) { states[app.repo.exerciseKey(it)] }
+                restDay -> RestDay(a, w, session) { states[app.repo.stateKey(it)] }
                 else -> Card {
                     Text("DAY $n OF ${a.plan.sessions.size} · ≈ ${estMinutes(session)} MIN", style = Label.copy(color = C.accentText))
                     Text(displayName(session.name), style = Headline, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-                    SessionList(session, { states[app.repo.exerciseKey(it)] }, a.plan.units)
+                    SessionList(session, { states[app.repo.stateKey(it)] }, a.plan.units)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -234,7 +234,8 @@ private fun InProgress(app: OpenTrainingApp, nav: NavController, d: app.opentrai
         d.current?.let { ci ->
             val e = d.exercises[ci]
             val si = e.sets.indexOfFirst { it.reps == null }
-            Text("Next: ${e.name}, set ${si + 1} of ${e.sets.size} · ${e.target}${e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""}", style = Body)
+            val load = if (e.isBand) " × ${LocalLoads.current.byId(e.band)?.name ?: "no"} band" else e.weight?.let { " × ${formatWeight(it)} ${d.units}" } ?: ""
+            Text("Next: ${e.name}, set ${si + 1} of ${e.sets.size} · ${e.target}$load", style = Body)
         }
         Spacer(Modifier.height(12.dp))
         SetProgress(d.doneSets, d.totalSets)
