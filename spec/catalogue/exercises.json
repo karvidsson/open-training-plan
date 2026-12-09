@@ -1,6 +1,6 @@
 {
   "catalogue": "1.1",
-  "note": "Stable ids. Names are display defaults; apps may translate them. \"load\" is how the exercise is usually loaded (free, stack, bodyweight or band) and \"load_options\" the ways it can also be done; conditioning and mobility entries have no load. Each entry also lists equipment (any one of them works), needs (props), primary and secondary muscles, benefits, level, three cues and an illustration in spec/illustrations/. Format: spec/schema/catalogue.schema.json. Anything missing: use custom:<slug> in a plan, then propose it here.",
+  "note": "Stable ids. Names are display defaults; apps may translate them. \"load\" is how the exercise is usually loaded (free, stack, bodyweight or band) and \"load_options\" the ways it can also be done; conditioning and mobility entries have no load. Each entry also lists equipment (any one of them works), needs (props), primary and secondary muscles, benefits, level, three cues and an illustration in spec/illustrations/. Format: spec/schema/catalogue.schema.json. Plans may use any exercise: one not listed here is written as custom:<slug> and works without the extras. Propose additions here.",
   "exercises": [
     {
       "id": "squat.back.barbell",
