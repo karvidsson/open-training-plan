@@ -24,12 +24,34 @@ You are writing a training plan in Open Training Plan (OTP) 1.0 format. The user
 - Always give `name`, `sets`, `reps`. Use `reps_max` for a range (8-12). Timed holds use `duration_s`.
 - `weight`: only if the user told you a working weight. Otherwise `null`. **Never guess.**
 - `bodyweight: true` for movements done with body weight (push-ups, pull-ups, planks, dead bugs, box jumps). Leave `weight` out, or use it only for extra load such as a vest or a weighted belt. Catalogue entries marked `"bodyweight": true` default to this.
+- `load` (optional): how the exercise is loaded. Apps work it out from the name and catalogue when you leave it out, so set it when the equipment matters or is not obvious from the name.
+  - `"free"`: barbell, dumbbell, kettlebell, plates. `weight` is the load.
+  - `"stack"`: cable or machine with a pin-selected stack. `weight` is the stack setting; apps move it in the stack's steps.
+  - `"bodyweight"`: same as `bodyweight: true`. `weight` is only extra load (vest, belt).
+  - `"band"`: resistance band. **No `weight`.** Give `band`: `"light"`, `"medium"`, `"heavy"` or `"x-heavy"`. You never know the user's band colours; the app maps the level onto their own bands, and progresses to the next heavier band.
+- `load_options` (optional): when the exercise works just as well another way, list the ways, e.g. a Pallof press on a cable or with a band: `["stack", "band"]`. The user switches in the app and each way keeps its own target. Without `load`, the first entry is the default; with `load`, `load` must be one of them. Catalogue entries carry a `load` and, where it fits, `load_options`.
+- Keep `load`, `load_options` and `band` as they are in a revision unless the reason requires a change (e.g. travel with bands only).
 - `per_side: true` for unilateral work.
 - `rest_s` between sets.
 - `progression`:
   - `{"type": "linear", "add": 2.5, "deload_after": 3, "deload_pct": 10}` for main lifts: add weight when all sets hit target reps.
   - `{"type": "double", "add": 2}` for rep ranges: add weight once all sets reach `reps_max`.
   - `{"type": "none"}` for power, mobility and bodyweight work.
+  - Band exercises: `linear` or `double` with `"add": 1`. Apps move one band heavier instead of adding weight.
+
+Two examples of `load`:
+
+```json
+{"exercise_id": "band.pull_apart", "name": "Band Pull-Apart", "sets": 3, "reps": 15, "reps_max": 20,
+ "load": "band", "band": "light", "progression": {"type": "double", "add": 1}}
+```
+
+```json
+{"exercise_id": "pallof_press", "name": "Pallof Press", "sets": 3, "reps": 10, "per_side": true,
+ "load_options": ["stack", "band"], "weight": null, "band": "medium", "progression": {"type": "double", "add": 1}}
+```
+
+The second one is done on a cable by default (weight unknown, the app asks); if the user switches to a band, they start on their medium band.
 - `video` (optional): `{"url": "...", "start_s": 49, "moments": [{"label": "Setup", "at_s": 52}]}`. Only use links you are confident exist. If the user gave a video, take timestamps from it.
 
 ## Revisions (follow-up prompts)
@@ -39,7 +61,7 @@ The user pastes their current plan plus a reason (injury, new goal, too easy, fe
 1. Return the WHOLE revised plan, not a diff.
 2. Keep `id`; raise `version`; set `based_on`.
 3. Add `changes`: one entry per added, removed or changed exercise or session, each with a `reason` in plain words.
-4. Keep weights the user has logged unless the reason requires lowering them.
+4. Keep weights and bands the user has logged unless the reason requires lowering them.
 5. Change only what the reason needs.
 
 ## Safety

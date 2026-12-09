@@ -12,7 +12,7 @@ Ask ChatGPT, Claude, Gemini or any other assistant for a plan, paste the result 
 | `spec/AI-GUIDE.md` | Rules an AI follows to write a valid, safe plan |
 | `spec/catalogue/exercises.json` | Stable exercise ids |
 | `spec/prompts/` | Copy-paste prompts: build a plan, injury, new goal, too easy, too hard, fewer days, travel, review |
-| `spec/examples/` | A plan and its injury revision |
+| `spec/examples/` | A plan, its injury revision, and a band plan with cable-or-band choices |
 | `android/` | Open Training, the reference Android app (Kotlin, Compose, fully local) |
 
 ## A plan in one glance
@@ -43,6 +43,7 @@ Full examples: [`spec/examples/`](spec/examples/).
 
 - **Plain JSON, no server.** A plan moves by copy and paste or share. Apps keep data on the device.
 - **Never guess weight.** Unknown weight is `null`; the app asks on the first session.
+- **Load types.** An exercise may say how it is loaded: `"load": "free"` (plates, dumbbells), `"stack"` (cable or machine), `"bodyweight"` or `"band"`. Bands have a level (`"band": "medium"`), never a weight; apps map levels onto the user's own band colours. `"load_options": ["stack", "band"]` lets the user pick, e.g. for a Pallof press. All optional: apps infer the load when it is missing.
 - **Revisions explain themselves.** Every revision lists its `changes` with a reason.
 - **Safety first.** Pain, injury or medical conditions mean conservative changes and a recommendation to see a professional.
 

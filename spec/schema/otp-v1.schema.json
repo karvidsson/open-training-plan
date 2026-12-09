@@ -244,7 +244,24 @@
             "boolean",
             "null"
           ],
-          "description": "True for movements done with body weight (push-up, pull-up, plank). Leave weight null, or set it to extra load such as a weighted vest. Apps then never ask for a weight."
+          "description": "True for movements done with body weight (push-up, pull-up, plank). Leave weight null, or set it to extra load such as a weighted vest. Apps then never ask for a weight. Same as \"load\": \"bodyweight\"."
+        },
+        "load": {
+          "$ref": "#/$defs/load",
+          "description": "How the exercise is loaded. free: barbell, dumbbell or kettlebell; stack: cable or machine pin stack; bodyweight: body weight, \"weight\" is any extra load; band: resistance band, no weight, see \"band\". Optional: apps infer it when absent. With load_options it is the way the user does it now and must be one of them."
+        },
+        "load_options": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/load"
+          },
+          "description": "Ways the exercise can be done, e.g. [\"stack\", \"band\"] for a Pallof press. The user picks one in the app. Without \"load\", the first entry is the default."
+        },
+        "band": {
+          "$ref": "#/$defs/band_level",
+          "description": "Suggested band when the exercise is done with a band. A level, not a colour: band colours differ between brands and apps map the level onto the user's own bands."
         },
         "per_side": {
           "type": "boolean"
@@ -272,6 +289,22 @@
           "type": "string"
         }
       }
+    },
+    "load": {
+      "enum": [
+        "free",
+        "stack",
+        "bodyweight",
+        "band"
+      ]
+    },
+    "band_level": {
+      "enum": [
+        "light",
+        "medium",
+        "heavy",
+        "x-heavy"
+      ]
     },
     "exercise_id": {
       "type": "string",

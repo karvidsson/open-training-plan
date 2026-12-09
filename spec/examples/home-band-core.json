@@ -1,0 +1,167 @@
+{
+  "otp": "1.0",
+  "plan": {
+    "id": "example-band-core",
+    "version": 1,
+    "based_on": null,
+    "name": "Core and shoulders with bands",
+    "goal": "A stable trunk and healthy shoulders, at the gym or at home with bands",
+    "units": "kg",
+    "weeks": 6,
+    "schedule": [
+      "A",
+      "rest",
+      "B",
+      "rest",
+      "A",
+      "rest",
+      "rest"
+    ],
+    "created_by": "example",
+    "disclaimer": "General guidance, not medical advice. Stop and get assessed if anything hurts.",
+    "sessions": [
+      {
+        "key": "A",
+        "name": "Anti-rotation",
+        "warmup": [
+          {
+            "exercise_id": "cat_cow",
+            "name": "Cat-Cow",
+            "duration_s": 60
+          },
+          {
+            "exercise_id": "band.pull_apart",
+            "name": "Band Pull-Apart",
+            "sets": 1,
+            "reps": 15
+          }
+        ],
+        "exercises": [
+          {
+            "exercise_id": "pallof_press",
+            "name": "Pallof Press",
+            "sets": 3,
+            "reps": 10,
+            "reps_max": 12,
+            "per_side": true,
+            "load_options": [
+              "stack",
+              "band"
+            ],
+            "weight": null,
+            "band": "medium",
+            "rest_s": 60,
+            "progression": {
+              "type": "double",
+              "add": 1
+            },
+            "notes": "Cable or band: switch in the app. Press straight out and hold two seconds without turning."
+          },
+          {
+            "exercise_id": "band.pull_apart",
+            "name": "Band Pull-Apart",
+            "sets": 3,
+            "reps": 15,
+            "reps_max": 20,
+            "load": "band",
+            "band": "light",
+            "rest_s": 45,
+            "progression": {
+              "type": "double",
+              "add": 1
+            }
+          },
+          {
+            "exercise_id": "squat.goblet",
+            "name": "Goblet Squat",
+            "sets": 3,
+            "reps": 10,
+            "load": "free",
+            "weight": 16,
+            "rest_s": 90,
+            "progression": {
+              "type": "linear",
+              "add": 2
+            }
+          },
+          {
+            "exercise_id": "dead_bug",
+            "name": "Dead Bug",
+            "sets": 3,
+            "reps": 8,
+            "per_side": true,
+            "load": "bodyweight",
+            "rest_s": 45,
+            "progression": {
+              "type": "none"
+            }
+          }
+        ]
+      },
+      {
+        "key": "B",
+        "name": "Pull and rotate",
+        "exercises": [
+          {
+            "exercise_id": "face_pull",
+            "name": "Face Pull",
+            "sets": 3,
+            "reps": 12,
+            "reps_max": 15,
+            "load": "band",
+            "load_options": [
+              "stack",
+              "band"
+            ],
+            "band": "medium",
+            "rest_s": 60,
+            "progression": {
+              "type": "double",
+              "add": 1
+            },
+            "notes": "Started on a band at home; switch to the cable at the gym."
+          },
+          {
+            "exercise_id": "woodchop.cable",
+            "name": "Cable Woodchop",
+            "sets": 3,
+            "reps": 10,
+            "per_side": true,
+            "load": "stack",
+            "weight": 15,
+            "rest_s": 60,
+            "progression": {
+              "type": "linear",
+              "add": 2.5
+            }
+          },
+          {
+            "exercise_id": "custom:banded_external_rotation",
+            "name": "Banded External Rotation",
+            "sets": 2,
+            "reps": 12,
+            "per_side": true,
+            "load": "band",
+            "band": "light",
+            "rest_s": 45,
+            "progression": {
+              "type": "none"
+            }
+          },
+          {
+            "exercise_id": "plank.side",
+            "name": "Side Plank",
+            "sets": 2,
+            "reps": 1,
+            "duration_s": 30,
+            "per_side": true,
+            "bodyweight": true,
+            "progression": {
+              "type": "none"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

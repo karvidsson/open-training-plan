@@ -1,204 +1,262 @@
 {
   "catalogue": "1.0",
-  "note": "Stable ids. Names are display defaults; apps may translate them. Anything missing: use custom:<slug> in a plan, then propose it here.",
+  "note": "Stable ids. Names are display defaults; apps may translate them. \"load\" is how the exercise is usually loaded (free, stack, bodyweight or band) and \"load_options\" the ways it can also be done; conditioning and mobility entries have no load. Anything missing: use custom:<slug> in a plan, then propose it here.",
   "exercises": [
     {
       "id": "squat.back.barbell",
       "name": "Back Squat",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "squat.front.barbell",
       "name": "Front Squat",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "squat.goblet",
       "name": "Goblet Squat",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "deadlift.conventional",
       "name": "Deadlift",
-      "group": "posterior chain"
+      "group": "posterior chain",
+      "load": "free"
     },
     {
       "id": "deadlift.trap_bar",
       "name": "Trap Bar Deadlift",
-      "group": "posterior chain"
+      "group": "posterior chain",
+      "load": "free"
     },
     {
       "id": "deadlift.romanian",
       "name": "Romanian Deadlift",
-      "group": "posterior chain"
+      "group": "posterior chain",
+      "load": "free"
     },
     {
       "id": "hip_thrust.barbell",
       "name": "Barbell Hip Thrust",
-      "group": "posterior chain"
+      "group": "posterior chain",
+      "load": "free"
     },
     {
       "id": "lunge.reverse",
       "name": "Reverse Lunge",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "lunge.walking",
       "name": "Walking Lunge",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "split_squat.bulgarian",
       "name": "Bulgarian Split Squat",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "step_up",
       "name": "Step-Up",
-      "group": "legs"
+      "group": "legs",
+      "load": "free"
     },
     {
       "id": "leg_press",
       "name": "Leg Press",
-      "group": "legs"
+      "group": "legs",
+      "load": "stack"
     },
     {
       "id": "bench_press.barbell",
       "name": "Bench Press",
-      "group": "push"
+      "group": "push",
+      "load": "free"
     },
     {
       "id": "bench_press.dumbbell",
       "name": "Dumbbell Bench Press",
-      "group": "push"
+      "group": "push",
+      "load": "free"
     },
     {
       "id": "bench_press.dumbbell.single_arm",
       "name": "Single-Arm Dumbbell Bench Press",
-      "group": "push"
+      "group": "push",
+      "load": "free"
     },
     {
       "id": "press.overhead.barbell",
       "name": "Overhead Press",
-      "group": "push"
+      "group": "push",
+      "load": "free"
     },
     {
       "id": "press.overhead.dumbbell",
       "name": "Dumbbell Shoulder Press",
-      "group": "push"
+      "group": "push",
+      "load": "free"
     },
     {
       "id": "push_up",
       "name": "Push-Up",
       "group": "push",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "dip",
       "name": "Dip",
       "group": "push",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "row.barbell",
       "name": "Barbell Row",
-      "group": "pull"
+      "group": "pull",
+      "load": "free"
     },
     {
       "id": "row.dumbbell.single_arm",
       "name": "Single-Arm Dumbbell Row",
-      "group": "pull"
+      "group": "pull",
+      "load": "free"
     },
     {
       "id": "row.cable.seated",
       "name": "Seated Cable Row",
-      "group": "pull"
+      "group": "pull",
+      "load": "stack",
+      "load_options": [
+        "stack",
+        "band"
+      ]
     },
     {
       "id": "pull_up",
       "name": "Pull-Up",
       "group": "pull",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "chin_up",
       "name": "Chin-Up",
       "group": "pull",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "lat_pulldown",
       "name": "Lat Pulldown",
-      "group": "pull"
+      "group": "pull",
+      "load": "stack"
     },
     {
       "id": "face_pull",
       "name": "Face Pull",
-      "group": "pull"
+      "group": "pull",
+      "load": "stack",
+      "load_options": [
+        "stack",
+        "band"
+      ]
     },
     {
       "id": "pallof_press",
       "name": "Pallof Press",
-      "group": "core"
+      "group": "core",
+      "load": "stack",
+      "load_options": [
+        "stack",
+        "band"
+      ]
     },
     {
       "id": "cable.rotation.press",
       "name": "Cable Rotational Press",
-      "group": "core"
+      "group": "core",
+      "load": "stack",
+      "load_options": [
+        "stack",
+        "band"
+      ]
     },
     {
       "id": "woodchop.cable",
       "name": "Cable Woodchop",
-      "group": "core"
+      "group": "core",
+      "load": "stack",
+      "load_options": [
+        "stack",
+        "band"
+      ]
     },
     {
       "id": "plank",
       "name": "Plank",
       "group": "core",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "plank.side",
       "name": "Side Plank",
       "group": "core",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "dead_bug",
       "name": "Dead Bug",
       "group": "core",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "farmer_carry",
       "name": "Farmer's Carry",
-      "group": "carry"
+      "group": "carry",
+      "load": "free"
     },
     {
       "id": "med_ball.slam",
       "name": "Med Ball Slam",
-      "group": "power"
+      "group": "power",
+      "load": "free"
     },
     {
       "id": "med_ball.rotational_throw",
       "name": "Rotational Med Ball Wall Throw",
-      "group": "power"
+      "group": "power",
+      "load": "free"
     },
     {
       "id": "box_jump",
       "name": "Box Jump",
       "group": "power",
-      "bodyweight": true
+      "bodyweight": true,
+      "load": "bodyweight"
     },
     {
       "id": "kettlebell.swing",
       "name": "Kettlebell Swing",
-      "group": "power"
+      "group": "power",
+      "load": "free"
     },
     {
       "id": "band.pull_apart",
       "name": "Band Pull-Apart",
-      "group": "warm-up"
+      "group": "warm-up",
+      "load": "band"
     },
     {
       "id": "rowing_machine",
