@@ -2,29 +2,44 @@ package app.opentraining.otp
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 object PlanJson {
     val pretty = Json { prettyPrint = true; prettyPrintIndent = "  " }
 
+    /** What an exported exercise gets from what the user does now. Null or empty: leave the field as it was. */
+    data class Current(
+        val weight: Double? = null,
+        val load: String? = null,
+        val loadOptions: List<String> = emptyList(),
+        val band: String? = null,
+    )
+
     /**
-     * The stored plan with the current working weight of each weighted exercise written
-     * in, so an AI revising it starts from what the user actually lifts. Fields the app
-     * does not know about are left exactly as they were.
+     * The stored plan with each exercise's current target written in, so an AI revising it
+     * starts from what the user actually does: working weight, the load they picked (cable
+     * or band, written with its options) and the level of their current band. [plan] is
+     * [raw] parsed, exercise for exercise. Fields the app does not know about are left
+     * exactly as they were.
      */
-    fun withCurrentWeights(raw: JsonObject, weightFor: (exerciseId: String?, name: String) -> Double?): JsonObject {
-        val sessions = (raw["sessions"] as JsonArray).map { s ->
+    fun withCurrent(raw: JsonObject, plan: Plan, current: (Exercise) -> Current): JsonObject {
+        val sessions = (raw["sessions"] as JsonArray).mapIndexed { si, s ->
             val so = s.jsonObject
-            val exercises = (so["exercises"] as JsonArray).map { e ->
+            val exercises = (so["exercises"] as JsonArray).mapIndexed { ei, e ->
                 val eo = e.jsonObject
-                val id = (eo["exercise_id"] as? JsonPrimitive)?.content
-                val name = eo["name"]!!.jsonPrimitive.content
-                val w = weightFor(id, name)
-                if (w == null) eo else JsonObject(eo + ("weight" to JsonPrimitive(w)))
+                val ex = plan.sessions.getOrNull(si)?.exercises?.getOrNull(ei) ?: return@mapIndexed eo
+                val c = current(ex)
+                val add = buildMap<String, JsonElement> {
+                    c.weight?.let { put("weight", JsonPrimitive(it)) }
+                    c.load?.let { put("load", JsonPrimitive(it)) }
+                    if (c.loadOptions.isNotEmpty()) put("load_options", JsonArray(c.loadOptions.map { JsonPrimitive(it) }))
+                    c.band?.let { put("band", JsonPrimitive(it)) }
+                }
+                if (add.isEmpty()) eo else JsonObject(eo + add)
             }
             JsonObject(so + ("exercises" to JsonArray(exercises)))
         }

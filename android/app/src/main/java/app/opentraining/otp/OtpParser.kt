@@ -212,8 +212,8 @@ private class Validator(val errors: MutableList<String>, val warnings: MutableLi
     private fun exercise(el: JsonElement, sessionWhere: String, index: Int) {
         val o = el as? JsonObject ?: return err("$sessionWhere exercise ${index + 1} must be an object.")
         val w = label(o, sessionWhere, "$sessionWhere exercise ${index + 1}")
-        allowed(o, setOf("exercise_id", "name", "sets", "reps", "reps_max", "duration_s", "weight", "bodyweight", "per_side",
-            "rest_s", "rpe", "tempo", "progression", "video", "notes"), w)
+        allowed(o, setOf("exercise_id", "name", "sets", "reps", "reps_max", "duration_s", "weight", "bodyweight", "load", "load_options", "band",
+            "per_side", "rest_s", "rpe", "tempo", "progression", "video", "notes"), w)
         exerciseId(o, w)
         string(o, "name", w, required = true, nonEmpty = true)
         int(o, "sets", w, required = true, min = 1)
@@ -227,9 +227,36 @@ private class Validator(val errors: MutableList<String>, val warnings: MutableLi
         bool(o, "per_side", w)
         o["weight"]?.let { if (it !is JsonNull) number(it, "weight", w, min = 0.0) }
         if (o["bodyweight"] != null && o["bodyweight"] !is JsonNull) bool(o, "bodyweight", w)
+        loads(o, w)
         o["rpe"]?.let { number(it, "rpe", w, min = 1.0, max = 10.0) }
         o["progression"]?.let { progression(it, w) }
         o["video"]?.let { video(it, w) }
+    }
+
+    /** "load", "load_options" and "band": known values only; a load outside its options is ignored with a warning. */
+    private fun loads(o: JsonObject, w: String) {
+        val loadNames = Load.ids.joinToString { "\"$it\"" }
+        val load = string(o, "load", w)
+        if (load != null && Load.of(load) == null) err("$w: \"load\" must be one of $loadNames.")
+        val options = when (val opts = o["load_options"]) {
+            null -> emptyList()
+            !is JsonArray -> { err("$w: \"load_options\" must be a list such as [\"stack\", \"band\"]."); emptyList() }
+            else -> opts.mapNotNull { v ->
+                val id = (v as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (id == null || Load.of(id) == null) { err("$w: \"load_options\" may only contain $loadNames."); null } else id
+            }.also {
+                if (opts.size < 2) err("$w: \"load_options\" needs at least two ways, e.g. [\"stack\", \"band\"]; for one way use \"load\".")
+                if (it.distinct().size != it.size) err("$w: \"load_options\" lists the same load twice.")
+            }
+        }
+        if (load != null && Load.of(load) != null && options.isNotEmpty() && load !in options)
+            warnings += "$w: \"load\" is \"$load\" but \"load_options\" are ${options.joinToString()}; using ${options.first()}."
+        val band = string(o, "band", w)
+        if (band != null && band !in BandLevel.all) err("$w: \"band\" must be one of ${BandLevel.all.joinToString { "\"$it\"" }} (a level, not a colour).")
+        val usesBand = load == "band" || "band" in options
+        if (load == "band" && options.isEmpty() && o["weight"].let { it != null && it !is JsonNull })
+            warnings += "$w: a band exercise has no weight, so \"weight\" is ignored; the band level is in \"band\"."
+        if (band != null && load != null && !usesBand) warnings += "$w: \"band\" is ignored because the exercise is not done with a band (set \"load\": \"band\")."
     }
 
     private fun progression(el: JsonElement, w: String) {

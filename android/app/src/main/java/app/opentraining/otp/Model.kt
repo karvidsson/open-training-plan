@@ -63,6 +63,12 @@ data class Exercise(
     val weight: Double? = null,
     /** True: done with body weight (any "weight" is extra load, e.g. a weighted pull-up). */
     val bodyweight: Boolean? = null,
+    /** "free", "stack", "bodyweight" or "band"; null means infer it. With [loadOptions], the way it is done now. */
+    val load: String? = null,
+    /** Ways the user can switch between, e.g. ["stack", "band"] for a Pallof press. */
+    @SerialName("load_options") val loadOptions: List<String> = emptyList(),
+    /** Suggested band level ("light", "medium", "heavy", "x-heavy") when done with a band. */
+    val band: String? = null,
     @SerialName("per_side") val perSide: Boolean = false,
     @SerialName("rest_s") val restS: Int? = null,
     val rpe: Double? = null,
@@ -78,20 +84,86 @@ data class Exercise(
      * and gives no weight) the exercise is a known bodyweight movement.
      */
     val isBodyweight: Boolean
-        get() = when (bodyweight) {
-            true -> weight == null
-            false -> false
-            null -> weight == null && Bodyweight.looksLike(exerciseId, name)
+        get() = when {
+            mode == Load.BODYWEIGHT -> weight == null
+            mode != null || bodyweight == false -> false
+            else -> weight == null && Bodyweight.looksLike(exerciseId, name)
         }
 
     /** Loaded from a pin-selected weight stack (cable, machine): weights come in the stack's steps. */
     val isStack: Boolean
-        get() = !isBodyweight && Stack.looksLike(exerciseId, name)
+        get() = when (mode) {
+            Load.STACK -> true
+            null -> !isBodyweight && Stack.looksLike(exerciseId, name)
+            else -> false
+        }
+
+    /** Done with a resistance band: the target is a band, never a weight. */
+    val isBand: Boolean get() = effectiveLoad == Load.BAND
 
     /** A weight is expected (but may be unknown) for this exercise. */
     val isWeighted: Boolean
-        get() = !isBodyweight && (weight != null || weightExplicitNull ||
+        get() = !isBodyweight && !isBand && (weight != null || weightExplicitNull ||
             progression?.type == "linear" || progression?.type == "double")
+
+    /** The load the plan states: "load", else the first of the load options, else "bodyweight": true. Null: not stated. */
+    private val mode: Load?
+        get() = Load.of(load)?.takeIf { loadOptions.isEmpty() || it.id in loadOptions }
+            ?: allOptions.firstNotNullOfOrNull { Load.of(it) }
+            ?: if (bodyweight == true) Load.BODYWEIGHT else null
+
+    /** The plan's load_options, or the catalogue's when the plan says nothing about the load. */
+    private val allOptions: List<String>
+        get() = loadOptions.ifEmpty { if (load == null && bodyweight == null) Band.catalogueOptions[exerciseId].orEmpty() else emptyList() }
+
+    /** How the exercise is loaded: stated, or inferred from the name and catalogue (bodyweight, stack, band, else free). */
+    val effectiveLoad: Load
+        get() = mode ?: when {
+            isBodyweight -> Load.BODYWEIGHT
+            isStack -> Load.STACK
+            weight == null && Band.looksLike(exerciseId, name) -> Load.BAND
+            else -> Load.FREE
+        }
+
+    /** The ways the user can switch between, valid ones only; empty when there is no choice. */
+    val options: List<Load> get() = allOptions.mapNotNull { Load.of(it) }.distinct().takeIf { it.size > 1 } ?: emptyList()
+
+    /**
+     * This exercise done the way the user picked ([choice], when the plan offers it), with the
+     * load spelled out so every later check (band, stack, bodyweight) agrees with it.
+     */
+    fun using(choice: String?): Exercise {
+        val l = Load.of(choice)?.takeIf { it in options } ?: return this
+        return if (l == effectiveLoad) this else copy(load = l.id, loadOptions = options.map { it.id })
+    }
+}
+
+/** How an exercise is loaded (OTP "load"). */
+enum class Load(val id: String) {
+    FREE("free"), STACK("stack"), BODYWEIGHT("bodyweight"), BAND("band");
+
+    companion object {
+        fun of(id: String?): Load? = entries.firstOrNull { it.id == id }
+        val ids = entries.map { it.id }
+    }
+}
+
+/** Band levels an AI can name. The AI never knows the user's colours; apps map levels onto the user's bands by position. */
+object BandLevel {
+    val all = listOf("light", "medium", "heavy", "x-heavy")
+
+    /** Position in a list of [count] bands (light to heavy) for a level; unknown levels count as light. */
+    fun position(level: String?, count: Int): Int {
+        if (count <= 0) return 0
+        val i = all.indexOf(level).coerceAtLeast(0)
+        return Math.round(i * (count - 1) / 3.0).toInt().coerceIn(0, count - 1)
+    }
+
+    /** The level a band at [position] in a list of [count] bands stands for. */
+    fun of(position: Int, count: Int): String {
+        if (count <= 1) return all.first()
+        return all[Math.floor(position * 3.0 / (count - 1) + 0.5).toInt().coerceIn(0, 3)]
+    }
 }
 
 /** Recognises bodyweight movements so the app never asks "what weight?" for a push-up. */
@@ -141,6 +213,30 @@ object Stack {
 
     /** The global "Cable & machine steps" default before the user picks one. */
     fun defaultStep(units: String): Double = if (units == "lb") 10.0 else 5.0
+}
+
+/** Resistance bands: catalogue entries done with a band, and names that say so. */
+object Band {
+    /** Catalogue ids marked "load": "band" in spec/catalogue/exercises.json. */
+    val ids = setOf("band.pull_apart")
+
+    /** "load_options" from spec/catalogue/exercises.json, used when a plan says nothing about the load. */
+    val catalogueOptions = mapOf(
+        "pallof_press" to listOf("stack", "band"),
+        "face_pull" to listOf("stack", "band"),
+        "woodchop.cable" to listOf("stack", "band"),
+        "cable.rotation.press" to listOf("stack", "band"),
+        "row.cable.seated" to listOf("stack", "band"),
+    )
+
+    private val words = Regex("\\b(bands?|banded|theraband)\\b", RegexOption.IGNORE_CASE)
+    private val other = Regex("\\b(barbell|dumbbell|kettlebell|cable|machine|stack|smith|landmine)\\b", RegexOption.IGNORE_CASE)
+
+    fun looksLike(exerciseId: String?, name: String): Boolean {
+        if (exerciseId != null && exerciseId in ids) return true
+        if (exerciseId != null && !exerciseId.startsWith("custom:")) return false
+        return words.containsMatchIn(name) && !other.containsMatchIn(name)
+    }
 }
 
 @Serializable

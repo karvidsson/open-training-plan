@@ -35,7 +35,9 @@ object PlanDiff {
             if (e.repsMax != null && e.repsMax != e.reps) append('–').append(e.repsMax)
         }
         if (e.perSide) append(" each side")
-        if (e.weight != null) append(" · ").append(formatWeight(e.weight)).append(' ').append(units)
+        if (e.isBand) append(" · ").append(e.band ?: "").append(if (e.band != null) " band" else "band")
+        else if (e.weight != null) append(" · ").append(formatWeight(e.weight)).append(' ').append(units)
+        if (e.options.isNotEmpty()) append(" · ").append(e.options.joinToString(" or ") { it.id })
     }
 }
 

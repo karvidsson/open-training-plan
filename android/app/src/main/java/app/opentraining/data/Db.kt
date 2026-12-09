@@ -44,6 +44,8 @@ data class ExerciseStateRow(
     val reps: Int?,
     val failStreak: Int,
     val updatedAt: Long,
+    /** Band exercises (key "<exercise>@band"): the id of the next target band in Settings › My bands. DB version 3. */
+    val band: String? = null,
 )
 
 /** One finished run of a session: a snapshot, so history stays true when the plan changes. */
@@ -82,6 +84,8 @@ data class SetRow(
     val reps: Int?,
     val weight: Double?,
     val durationS: Int?,
+    /** The band used, as it was then (Bands.snapshot): colour, label and id. Null when no band. DB version 3. */
+    val band: String? = null,
 )
 
 data class SetWithDate(
@@ -94,6 +98,7 @@ data class SetWithDate(
     val setIndex: Int,
     val reps: Int?,
     val weight: Double?,
+    val band: String? = null,
 )
 
 data class ExerciseSummary(val exerciseKey: String, val exerciseName: String, val lastAt: Long)
@@ -194,7 +199,7 @@ interface WorkoutDao {
     fun allSets(): Flow<List<SetRow>>
 
     @Query(
-        """SELECT s.workoutId, w.finishedAt, w.sessionName, w.units, s.exerciseKey, s.exerciseName, s.setIndex, s.reps, s.weight
+        """SELECT s.workoutId, w.finishedAt, w.sessionName, w.units, s.exerciseKey, s.exerciseName, s.setIndex, s.reps, s.weight, s.band
            FROM sets s JOIN workouts w ON w.id = s.workoutId
            WHERE s.exerciseKey = :key ORDER BY w.finishedAt, s.setIndex"""
     )
@@ -259,7 +264,7 @@ interface WorkoutDao {
     }
 }
 
-@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 2, exportSchema = true)
+@Database(entities = [PlanRow::class, ExerciseStateRow::class, WorkoutRow::class, SetRow::class], version = 3, exportSchema = true)
 abstract class AppDb : RoomDatabase() {
     abstract fun plans(): PlanDao
     abstract fun states(): StateDao
@@ -267,13 +272,21 @@ abstract class AppDb : RoomDatabase() {
 
     companion object {
         fun open(context: Context): AppDb =
-            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, AppDb::class.java, "open-training.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         /** v0.2.0: training days per plan, and how a workout felt. Both new columns are nullable; nothing is lost. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE plans ADD COLUMN days TEXT")
                 db.execSQL("ALTER TABLE workouts ADD COLUMN feel TEXT")
+            }
+        }
+
+        /** v0.3.0: the band used per logged set, and the next band per band exercise. Nullable columns; nothing is lost. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sets ADD COLUMN band TEXT")
+                db.execSQL("ALTER TABLE exercise_state ADD COLUMN band TEXT")
             }
         }
     }

@@ -60,7 +60,13 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Robolectric runs the Room migration tests on the JVM; they need the exported schemas.
+        unitTests.isIncludeAndroidResources = true
+    }
+    // Debug builds only: the release APK does not carry them.
+    sourceSets["debug"].assets.srcDirs("$projectDir/schemas")
 }
 
 ksp {
@@ -90,4 +96,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.room:room-testing:$room")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

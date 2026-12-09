@@ -7,11 +7,11 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
-/** What the next run of an exercise asks for. Weight null means bodyweight or not yet known. */
-data class Target(val weight: Double?, val reps: Int, val failStreak: Int = 0)
+/** What the next run of an exercise asks for. Weight null means bodyweight or not yet known. [band]: a band id, for band exercises. */
+data class Target(val weight: Double?, val reps: Int, val failStreak: Int = 0, val band: String? = null)
 
 /** What happened to one exercise in a finished run. Reps per set; null for a set never done. */
-data class Performance(val usedWeight: Double?, val reps: List<Int?>)
+data class Performance(val usedWeight: Double?, val reps: List<Int?>, val usedBand: String? = null)
 
 data class Outcome(val next: Target, val summary: String?)
 
@@ -29,7 +29,8 @@ object Progression {
      * least `add` above the stack value the user is on, and deloads go down to a stack value,
      * so the app never suggests a weight the stack can't make. Without one: `add`, rounded.
      */
-    fun next(ex: Exercise, current: Target, perf: Performance, units: String, step: Double? = null): Outcome {
+    fun next(ex: Exercise, current: Target, perf: Performance, units: String, step: Double? = null, bands: List<UserBand> = emptyList()): Outcome {
+        if (ex.isBand) return nextBand(ex, current, perf, bands)
         val done = perf.reps.filterNotNull()
         val weight = perf.usedWeight ?: current.weight
         if (done.isEmpty() || done.all { it == 0 }) return Outcome(current.copy(weight = weight), null)
@@ -73,6 +74,53 @@ object Progression {
                 }
             }
             else -> Outcome(current.copy(weight = weight), null)
+        }
+    }
+
+    /**
+     * Band exercises never get a weight. When every set hits the target (linear) or the top of
+     * the range (double), the next target is the next heavier band in the user's list; with
+     * double progression the reps drop back to the bottom of the range. On the heaviest band,
+     * linear adds a rep instead. Linear deloads go one band lighter.
+     */
+    fun nextBand(ex: Exercise, current: Target, perf: Performance, bands: List<UserBand>): Outcome {
+        val done = perf.reps.filterNotNull()
+        val band = perf.usedBand ?: current.band
+        val keep = current.copy(weight = null, band = band)
+        if (done.isEmpty() || done.all { it == 0 }) return Outcome(keep, null)
+        val allSets = perf.reps.size >= ex.sets && perf.reps.all { it != null }
+        val i = bands.indexOfFirst { it.id == band }
+        val heavier = if (i >= 0) bands.getOrNull(i + 1) else null
+        val lighter = if (i > 0) bands[i - 1] else null
+        val name = Bands.byId(bands, band)?.name ?: "band"
+        val rule = ex.progression
+        return when (rule?.type) {
+            "linear" -> {
+                val success = allSets && done.all { it >= current.reps }
+                when {
+                    success && heavier != null -> Outcome(Target(null, current.reps, 0, heavier.id), "${ex.name}: $name -> ${heavier.name} band next time")
+                    success -> Outcome(Target(null, current.reps + 1, 0, band), "${ex.name}: heaviest band, ${current.reps} -> ${current.reps + 1} reps next time")
+                    else -> {
+                        val streak = current.failStreak + 1
+                        val after = rule.deloadAfter
+                        if (after != null && streak >= after && lighter != null)
+                            Outcome(Target(null, current.reps, 0, lighter.id), "${ex.name}: $name -> ${lighter.name} band next time (deload after $streak missed)")
+                        else Outcome(Target(null, current.reps, streak, band), "${ex.name}: stays at $name band, missed $streak${after?.let { " of $it" } ?: ""}")
+                    }
+                }
+            }
+            "double" -> {
+                val top = ex.repsMax ?: ex.reps
+                when {
+                    allSets && done.all { it >= top } && heavier != null ->
+                        Outcome(Target(null, ex.reps, 0, heavier.id), "${ex.name}: $name -> ${heavier.name} band next time, back to ${ex.reps} reps")
+                    allSets && done.all { it >= top } -> Outcome(Target(null, current.reps, 0, band), "${ex.name}: top of range on your heaviest band")
+                    allSets && done.all { it >= current.reps } && current.reps < top ->
+                        Outcome(Target(null, current.reps + 1, 0, band), "${ex.name}: ${current.reps} -> ${current.reps + 1} reps next time")
+                    else -> Outcome(Target(null, current.reps, 0, band), null)
+                }
+            }
+            else -> Outcome(keep, null)
         }
     }
 

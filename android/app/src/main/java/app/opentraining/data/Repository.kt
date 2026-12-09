@@ -11,7 +11,10 @@ import app.opentraining.otp.PlanJson
 import app.opentraining.otp.Prompts
 import app.opentraining.otp.Stack
 import app.opentraining.otp.formatWeight
+import app.opentraining.otp.Load
+import app.opentraining.training.Bands
 import app.opentraining.training.Schedule
+import app.opentraining.training.UserBand
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -83,6 +86,9 @@ data class Backup(
     val states: List<ExerciseStateRow>,
     val workouts: List<WorkoutRow>,
     val sets: List<SetRow>,
+    /** Settings › My bands and the cable-or-band picks per exercise. Absent in backups before 0.3.0. */
+    val bands: List<UserBand>? = null,
+    val loadChoices: Map<String, String>? = null,
 )
 
 class Repository(private val context: Context) {
@@ -154,6 +160,44 @@ class Repository(private val context: Context) {
         if (e?.isStack == true) settings.setStackStep(units, step)
     }
 
+    // --- bands and load choices ------------------------------------------------
+
+    private val _bands = MutableStateFlow(loadBands())
+    /** Settings › My bands, lightest first. */
+    val bands: StateFlow<List<UserBand>> = _bands
+
+    private fun loadBands(): List<UserBand> = prefs.getString("bands", null)?.let {
+        runCatching { json.decodeFromString(ListSerializer(UserBand.serializer()), it) }.getOrNull()
+    } ?: Bands.defaults
+
+    fun saveBands(list: List<UserBand>) {
+        prefs.edit().putString("bands", json.encodeToString(ListSerializer(UserBand.serializer()), list)).apply()
+        _bands.value = list
+    }
+
+    private val _loadChoices = MutableStateFlow(loadChoicesNow())
+    /** The way the user picked per exercise key ("stack" or "band"), for exercises with load options. */
+    val loadChoices: StateFlow<Map<String, String>> = _loadChoices
+
+    private fun loadChoicesNow(): Map<String, String> = prefs.getString("loadChoices", null)?.let {
+        runCatching { json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it) }.getOrNull()
+    } ?: emptyMap()
+
+    fun setLoadChoice(key: String, load: Load) {
+        val m = _loadChoices.value + (key to load.id)
+        prefs.edit().putString("loadChoices", json.encodeToString(MapSerializer(String.serializer(), String.serializer()), m)).apply()
+        _loadChoices.value = m
+    }
+
+    /** The exercise done the way the user picked (cable or band), when the plan offers a choice. */
+    fun resolve(e: Exercise): Exercise = e.using(_loadChoices.value[exerciseKey(e)])
+
+    /** Where a (resolved) exercise's next target lives: band targets apart from weight targets, so each way keeps its own. */
+    fun stateKey(e: Exercise): String = stateKey(exerciseKey(e), e.isBand)
+
+    /** The next band for a (resolved) band exercise: the one it progressed to, else the plan's level on the user's list. */
+    fun bandTarget(e: Exercise, st: ExerciseStateRow?): UserBand? = Bands.target(_bands.value, st?.band, e.band)
+
     /**
      * Save an imported plan and make it active. A weight written in the plan becomes the
      * exercise's next target (the app exports current weights into every follow-up
@@ -179,6 +223,11 @@ class Repository(private val context: Context) {
                     db.states().upsert(ExerciseStateRow(key, e.name, e.weight, e.reps, 0, now))
                 } else if (e.weight != null && e.weight != old.weight) {
                     db.states().upsert(old.copy(weight = e.weight, failStreak = 0, updatedAt = now))
+                }
+                // Same for bands: export writes the current band's level, so a different level coming back is deliberate.
+                val bandState = db.states().get(stateKey(key, true))
+                if (bandState != null && e.band != null && Bands.levelOf(_bands.value, bandState.band) != e.band) {
+                    Bands.forLevel(_bands.value, e.band)?.let { db.states().upsert(bandState.copy(band = it.id, failStreak = 0, updatedAt = now)) }
                 }
             }
             SaveUndo(rowId, prev?.rowId, statesBefore)
@@ -223,18 +272,47 @@ class Repository(private val context: Context) {
         db.states().upsert((old ?: ExerciseStateRow(key, name, null, reps, 0, 0)).copy(weight = weight, updatedAt = System.currentTimeMillis()))
     }
 
-    /** The active plan as OTP JSON with current working weights written in. */
+    /**
+     * The active plan as OTP JSON with current targets written in: working weights, the
+     * load the user picked (cable or band) and the level of their current band.
+     */
     suspend fun exportPlan(): String? {
         val a = activePlanNow() ?: return null
         val states = db.states().allNow().associateBy { it.key }
-        return PlanJson.document(PlanJson.withCurrentWeights(a.raw) { id, name -> states[catalogue.keyFor(id, name)]?.weight })
+        return PlanJson.document(PlanJson.withCurrent(a.raw, a.plan) { e -> current(e, states) })
+    }
+
+    /** The fields an exported exercise gets from what the user does now. */
+    private fun current(e: Exercise, states: Map<String, ExerciseStateRow>): PlanJson.Current {
+        val key = exerciseKey(e)
+        val r = resolve(e)
+        val bandOnly = e.isBand && e.options.isEmpty()
+        val level = if (r.isBand || Load.BAND in e.options) Bands.levelOf(_bands.value, states[stateKey(key, true)]?.band) else null
+        return PlanJson.Current(
+            weight = if (bandOnly) null else states[key]?.weight,
+            load = if (e.options.isNotEmpty()) r.effectiveLoad.id else null,
+            loadOptions = e.options.map { it.id },
+            band = level,
+        )
     }
 
     // --- prompt inputs -------------------------------------------------------
 
     suspend fun knownWeights(units: String): String {
-        val list = db.states().allNow().filter { it.weight != null }
-        return if (list.isEmpty()) "none yet" else list.joinToString("; ") { "${it.name} ${formatWeight(it.weight!!)} $units" }
+        val all = db.states().allNow()
+        val weights = all.filter { it.weight != null && !isBandKey(it.key) }.map { "${it.name} ${formatWeight(it.weight!!)} $units" }
+        val bands = all.filter { isBandKey(it.key) }.mapNotNull { st ->
+            Bands.levelOf(_bands.value, st.band)?.let { "${st.name} ${bandText(Bands.byId(_bands.value, st.band))}" }
+        }
+        val list = weights + bands
+        return if (list.isEmpty()) "none yet" else list.joinToString("; ")
+    }
+
+    /** "red band (medium)": the colour for the user, the level for the AI. */
+    fun bandText(b: UserBand?): String {
+        b ?: return "band"
+        val level = Bands.levelOf(_bands.value, b.id)
+        return "${b.name.lowercase()} band" + (level?.let { " ($it)" } ?: "")
     }
 
     /** Recent runs as plain text, for "Export for AI" and the review prompt. */
@@ -248,7 +326,8 @@ class Repository(private val context: Context) {
             val body = sets.values.joinToString("; ") { s ->
                 val first = s.first()
                 val reps = s.joinToString(",") { it.reps?.toString() ?: "-" }
-                val wt = s.firstNotNullOfOrNull { it.weight }?.let { " ${formatWeight(it)} ${w.units} x" } ?: ""
+                val band = Bands.fromSnapshot(s.firstNotNullOfOrNull { it.band })
+                val wt = band?.let { " ${bandText(it)} x" } ?: s.firstNotNullOfOrNull { it.weight }?.let { " ${formatWeight(it)} ${w.units} x" } ?: ""
                 "${first.exerciseName}$wt $reps"
             }
             val felt = when (w.feel) { "too-easy" -> " (felt too easy)"; "too-hard" -> " (felt too hard)"; "about-right" -> " (felt about right)"; else -> "" }
@@ -285,6 +364,8 @@ class Repository(private val context: Context) {
         states = db.states().allNow(),
         workouts = db.workouts().allWorkouts(),
         sets = db.workouts().allSetsNow(),
+        bands = _bands.value,
+        loadChoices = _loadChoices.value,
     ))
 
     /** Replace everything with a backup. Throws with a readable message if the file is not one. */
@@ -303,6 +384,11 @@ class Repository(private val context: Context) {
             db.workouts().insertSets(b.sets)
         }
         b.profile?.let { saveProfile(it) }
+        b.bands?.takeIf { it.isNotEmpty() }?.let { saveBands(it) }
+        b.loadChoices?.let { m ->
+            prefs.edit().putString("loadChoices", json.encodeToString(MapSerializer(String.serializer(), String.serializer()), m)).apply()
+            _loadChoices.value = m
+        }
     }
 
     /** Delete every version of a plan. Logged sessions and exercise weights stay. The newest remaining plan becomes active. */
@@ -317,8 +403,15 @@ class Repository(private val context: Context) {
         prefs.edit().clear().apply()
         _profile.value = null
         _steps.value = emptyMap()
+        _bands.value = Bands.defaults
+        _loadChoices.value = emptyMap()
     }
 
     fun prefsString(key: String): String? = prefs.getString(key, null)
     fun putPrefsString(key: String, value: String?) = prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
 }
+
+/** Band targets live under "<exercise key>@band", apart from the weight target, so cable and band each keep their own. */
+fun stateKey(exerciseKey: String, band: Boolean): String = if (band) "$exerciseKey@band" else exerciseKey
+
+fun isBandKey(key: String): Boolean = key.endsWith("@band")

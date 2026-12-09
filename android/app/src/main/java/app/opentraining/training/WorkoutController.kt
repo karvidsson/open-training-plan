@@ -12,6 +12,9 @@ import app.opentraining.data.ExerciseStateRow
 import app.opentraining.data.Repository
 import app.opentraining.data.SetRow
 import app.opentraining.data.WorkoutRow
+import app.opentraining.data.stateKey
+import app.opentraining.otp.Exercise
+import app.opentraining.otp.Load
 import app.opentraining.otp.Session
 import app.opentraining.otp.formatWeight
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +28,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 @Serializable
-data class DraftSet(val reps: Int? = null, val weight: Double? = null)
+data class DraftSet(val reps: Int? = null, val weight: Double? = null, /** Band id, for band exercises. */ val band: String? = null)
 
 @Serializable
 data class DraftExercise(
@@ -42,9 +45,20 @@ data class DraftExercise(
     val lastTime: List<String?> = emptyList(),
     /** Seconds per set for a timed exercise (a hold); its sets then log reps = 1 for "done". */
     val durationS: Int? = null,
+    /** How it is done this run ("stack", "band"...), when the plan offers a choice; null: the plan's way. */
+    val load: String? = null,
+    /** The ways the plan offers, for the switch; empty when there is no choice. */
+    val options: List<String> = emptyList(),
+    /** Today's band (an id in Settings › My bands) for a band exercise; never a weight. */
+    val band: String? = null,
+    /** Done with a band this run. */
+    val isBand: Boolean = false,
 ) {
     /** What one set asks for: "8" or "30 s". */
     val target: String get() = durationS?.let { "$it s" } ?: "$targetReps"
+
+    /** Where this run's next target is stored. */
+    val stateKey: String get() = stateKey(key, isBand)
 }
 
 @Serializable
@@ -119,24 +133,59 @@ class WorkoutController(private val context: Context, private val repo: Reposito
             sessionKey = session.key, sessionName = session.name, units = active.plan.units,
             startedAt = System.currentTimeMillis(),
             warmupDone = session.warmup.map { false }, cooldownDone = session.cooldown.map { false },
-            exercises = session.exercises.mapIndexed { i, e ->
-                val key = repo.exerciseKey(e)
-                val st = states[key]
-                val weight = st?.weight ?: e.weight
-                val top = e.repsMax ?: e.reps
-                val reps = if (e.progression?.type == "double") (st?.reps ?: e.reps).coerceIn(e.reps, top) else e.reps
-                DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() }, durationS = e.durationS)
-            },
+            exercises = session.exercises.mapIndexed { i, e -> draftExercise(i, e, repo.loadChoices.value[repo.exerciseKey(e)], states) },
             warmupClosed = session.warmup.isEmpty(),
         )
         _draft.value = d
         repo.putPrefsString("draft", repo.json.encodeToString(WorkoutDraft.serializer(), d))
         // Fill in "last time" without holding up the start.
         scope.launch {
-            val last = d.exercises.associate { de ->
-                de.key to repo.db.workouts().lastSets(de.key).map { s -> s.reps?.let { r -> (s.weight?.let { "${formatWeight(it)} × " } ?: "") + r } }
-            }
+            val last = d.exercises.associate { de -> de.key to lastTime(de.key) }
             update { cur -> cur.copy(exercises = cur.exercises.map { it.copy(lastTime = last[it.key].orEmpty()) }) }
+        }
+    }
+
+    /** One exercise as this run starts it, done the way [choice] says when the plan offers a choice. */
+    private fun draftExercise(i: Int, plain: Exercise, choice: String?, states: Map<String, ExerciseStateRow>): DraftExercise {
+        val e = plain.using(choice)
+        val key = repo.exerciseKey(plain)
+        val st = states[repo.stateKey(e)]
+        val top = e.repsMax ?: e.reps
+        val reps = if (e.progression?.type == "double") (st?.reps ?: e.reps).coerceIn(e.reps, top) else e.reps
+        val load = e.effectiveLoad.id.takeIf { plain.options.isNotEmpty() }
+        val options = plain.options.map { it.id }
+        if (e.isBand) {
+            val band = repo.bandTarget(e, st)?.id
+            return DraftExercise(i, key, e.name, reps, null, false, st?.failStreak ?: 0, List(e.sets) { DraftSet() }, durationS = e.durationS,
+                load = load, options = options, band = band, isBand = true)
+        }
+        val weight = st?.weight ?: e.weight
+        return DraftExercise(i, key, e.name, reps, weight, e.isWeighted && weight == null, st?.failStreak ?: 0, List(e.sets) { DraftSet() },
+            durationS = e.durationS, load = load, options = options)
+    }
+
+    /** What the latest run of an exercise logged, per set: "27.5 × 8" or "Red × 12". */
+    private suspend fun lastTime(key: String): List<String?> = repo.db.workouts().lastSets(key).map { s ->
+        s.reps?.let { r ->
+            val band = Bands.fromSnapshot(s.band)
+            (band?.let { "${it.name} × " } ?: s.weight?.let { "${formatWeight(it)} × " } ?: "") + r
+        }
+    }
+
+    /**
+     * Switch an exercise between the ways its plan offers (cable or band). Only before its
+     * first set: each way has its own target, and a run is logged one way. Remembered per exercise.
+     */
+    fun switchLoad(session: Session, ei: Int, load: Load) {
+        val d = _draft.value ?: return
+        val de = d.exercises.getOrNull(ei) ?: return
+        if (de.sets.any { it.reps != null } || load.id !in de.options) return
+        val plain = session.exercises.getOrNull(de.index) ?: return
+        repo.setLoadChoice(de.key, load)
+        scope.launch {
+            val states = repo.db.states().allNow().associateBy { it.key }
+            val fresh = draftExercise(de.index, plain, load.id, states).copy(lastTime = de.lastTime)
+            update { it.copy(exercises = it.exercises.replace(ei) { fresh }) }
         }
     }
 
@@ -154,16 +203,17 @@ class WorkoutController(private val context: Context, private val repo: Reposito
     fun logSet(session: Session, ei: Int, si: Int) {
         val d = _draft.value ?: return
         val ex = d.exercises[ei]
-        update { it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { DraftSet(ex.targetReps, ex.weight) }) }) }
+        update { it.copy(exercises = it.exercises.replace(ei) { e -> e.copy(sets = e.sets.replace(si) { DraftSet(ex.targetReps, ex.weight, ex.band) }) }) }
         startRest(session, ei)
     }
 
     /** Save a set from the stepper sheet. With [carry], sets not yet done follow the new weight. */
-    fun saveSet(session: Session, ei: Int, si: Int, reps: Int, weight: Double?, carry: Boolean) {
+    fun saveSet(session: Session, ei: Int, si: Int, reps: Int, weight: Double?, carry: Boolean, band: String? = null) {
         val wasDone = _draft.value?.exercises?.get(ei)?.sets?.get(si)?.reps != null
         update {
             it.copy(exercises = it.exercises.replace(ei) { e ->
-                e.copy(sets = e.sets.replace(si) { DraftSet(reps, weight) }, weight = if (carry) weight else e.weight, weightUnknown = if (carry) false else e.weightUnknown)
+                if (e.isBand) e.copy(sets = e.sets.replace(si) { DraftSet(reps, null, band) }, band = if (carry) band else e.band)
+                else e.copy(sets = e.sets.replace(si) { DraftSet(reps, weight) }, weight = if (carry) weight else e.weight, weightUnknown = if (carry) false else e.weightUnknown)
             })
         }
         if (!wasDone) startRest(session, ei)
@@ -243,15 +293,19 @@ class WorkoutController(private val context: Context, private val repo: Reposito
         val lines = mutableListOf<String>()
         val id = db.withTransaction {
             val newStates = mutableListOf<ExerciseStateRow>()
+            val bands = repo.bands.value
             if (session != null && active.plan.id == d.planId) for (de in d.exercises) {
-                val ex = session.exercises.getOrNull(de.index) ?: continue
-                val old = db.states().get(de.key)
+                val ex = session.exercises.getOrNull(de.index)?.using(de.load) ?: continue
+                val old = db.states().get(de.stateKey)
                 old?.let { before += it }
                 val usedWeight = de.sets.firstNotNullOfOrNull { s -> s.weight.takeIf { s.reps != null } } ?: de.weight
-                val out = Progression.next(ex, Target(old?.weight ?: de.weight, de.targetReps, old?.failStreak ?: de.failStreak),
+                val usedBand = de.sets.firstNotNullOfOrNull { s -> s.band.takeIf { s.reps != null } } ?: de.band
+                val out = if (de.isBand) Progression.nextBand(ex, Target(null, de.targetReps, old?.failStreak ?: de.failStreak, old?.band ?: de.band),
+                    Performance(null, de.sets.map { it.reps }, usedBand), bands)
+                else Progression.next(ex, Target(old?.weight ?: de.weight, de.targetReps, old?.failStreak ?: de.failStreak),
                     Performance(usedWeight, de.sets.map { it.reps }), d.units, repo.weightStep(de.key, ex, d.units))
                 out.summary?.let { lines += it }
-                newStates += ExerciseStateRow(de.key, de.name, out.next.weight, out.next.reps, out.next.failStreak, now)
+                newStates += ExerciseStateRow(de.stateKey, de.name, out.next.weight, out.next.reps, out.next.failStreak, now, out.next.band)
             }
             db.states().upsertAll(newStates)
             val wid = db.workouts().insert(WorkoutRow(
@@ -265,8 +319,10 @@ class WorkoutController(private val context: Context, private val repo: Reposito
             db.workouts().insertSets(d.exercises.flatMapIndexed { order, de ->
                 val ex = session?.exercises?.getOrNull(de.index)
                 de.sets.mapIndexed { si, s ->
+                    val band = if (s.reps != null && de.isBand) Bands.byId(bands, s.band ?: de.band)?.let { Bands.snapshot(it) } else null
                     SetRow(workoutId = wid, exerciseKey = de.key, exerciseName = de.name, exerciseOrder = order, setIndex = si,
-                        targetReps = de.targetReps, reps = s.reps, weight = if (s.reps != null) s.weight else null, durationS = ex?.durationS)
+                        targetReps = de.targetReps, reps = s.reps, weight = if (s.reps != null && !de.isBand) s.weight else null, durationS = ex?.durationS,
+                        band = band)
                 }
             })
             wid
