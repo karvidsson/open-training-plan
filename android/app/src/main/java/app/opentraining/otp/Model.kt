@@ -84,6 +84,10 @@ data class Exercise(
             null -> weight == null && Bodyweight.looksLike(exerciseId, name)
         }
 
+    /** Loaded from a pin-selected weight stack (cable, machine): weights come in the stack's steps. */
+    val isStack: Boolean
+        get() = !isBodyweight && Stack.looksLike(exerciseId, name)
+
     /** A weight is expected (but may be unknown) for this exercise. */
     val isWeighted: Boolean
         get() = !isBodyweight && (weight != null || weightExplicitNull ||
@@ -111,6 +115,32 @@ object Bodyweight {
         if (exerciseId != null && !exerciseId.startsWith("custom:")) return false
         return words.containsMatchIn(name) && !loaded.containsMatchIn(name)
     }
+}
+
+/** Recognises stack-loaded movements (cables, selectorized machines), whose weights come in fixed steps. */
+object Stack {
+    /** Catalogue ids in spec/catalogue/exercises.json that are done on a cable or machine stack. */
+    val ids = setOf("cable.rotation.press", "woodchop.cable", "lat_pulldown", "row.cable.seated", "face_pull", "pallof_press", "leg_press")
+
+    private val words = Regex(
+        "\\b(cables?|machines?|pull[ -]?downs?|pec[ -]?decks?|leg extensions?|leg curls?|stack|selectori[sz]ed)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Loaded with plates or free weights even if the name says "machine". */
+    private val free = Regex("\\b(smith|plate[ -]?loaded|barbell|dumbbell|kettlebell)\\b", RegexOption.IGNORE_CASE)
+
+    fun looksLike(exerciseId: String?, name: String): Boolean {
+        if (exerciseId != null && exerciseId in ids) return true
+        return words.containsMatchIn(name) && !free.containsMatchIn(name)
+    }
+
+    /** Steps the user can pick, in the plan's units. */
+    fun choices(units: String): List<Double> =
+        if (units == "lb") listOf(1.0, 2.5, 5.0, 10.0) else listOf(1.0, 1.25, 2.0, 2.5, 3.0, 4.0, 5.0, 10.0)
+
+    /** The global "Cable & machine steps" default before the user picks one. */
+    fun defaultStep(units: String): Double = if (units == "lb") 10.0 else 5.0
 }
 
 @Serializable

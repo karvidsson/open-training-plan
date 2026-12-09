@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
@@ -46,7 +47,9 @@ import app.opentraining.OpenTrainingApp
 import app.opentraining.update.UPDATES_AVAILABLE
 import app.opentraining.update.updateStatus
 import app.opentraining.data.Backup
+import app.opentraining.otp.Stack
 import app.opentraining.otp.YouTube
+import app.opentraining.otp.formatWeight
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,6 +90,9 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
     var screenOn by remember { mutableStateOf(s.keepScreenOn) }
     var rest by remember { mutableStateOf(s.defaultRestS) }
     var pickRest by remember { mutableStateOf(false) }
+    val units = app.repo.activePlan.collectAsState(initial = null).value?.plan?.units ?: p?.units ?: "kg"
+    var stackStep by remember(units) { mutableStateOf(s.stackStep(units)) }
+    var pickStep by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var counts by remember { mutableStateOf(0 to 0) }
     val save = rememberBackupSaver(app)
@@ -112,6 +118,8 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
                 })
                 RowDivider()
                 ListRow("Default rest", "From the plan, else ${YouTube.clock(rest)}", Icons.Filled.Timer, onClick = { pickRest = true })
+                RowDivider()
+                ListRow("Cable & machine steps", "${formatWeight(stackStep)} $units, unless set on the exercise", Icons.Filled.Tune, onClick = { pickStep = true })
             }
             SectionLabel("Your data")
             Card(padding = 0.dp) {
@@ -146,6 +154,17 @@ fun SettingsScreen(app: OpenTrainingApp, nav: NavController) {
         listOf(60, 90, 120, 150, 180, 240).forEach { v ->
             ListRow(YouTube.clock(v), chevron = false, onClick = { rest = v; s.defaultRestS = v; pickRest = false }, trailing = {
                 if (v == rest) Text("✓", color = C.accentText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            })
+        }
+    }
+
+    if (pickStep) Sheet({ pickStep = false }) {
+        Text("Cable & machine steps", style = H2.copy(fontSize = 24.sp))
+        Text("How much one plate on the stack weighs. Cable and machine exercises move in these steps, so the app only suggests weights the stack can make. Change it per exercise in the set sheet.",
+            style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+        Stack.choices(units).forEach { v ->
+            ListRow("${formatWeight(v)} $units", chevron = false, onClick = { stackStep = v; s.setStackStep(units, v); pickStep = false }, trailing = {
+                if (v == stackStep) Text("✓", color = C.accentText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             })
         }
     }

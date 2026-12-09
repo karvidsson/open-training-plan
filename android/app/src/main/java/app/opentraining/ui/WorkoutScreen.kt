@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Flag
@@ -69,9 +70,11 @@ import androidx.navigation.NavController
 import app.opentraining.OpenTrainingApp
 import app.opentraining.otp.Exercise
 import app.opentraining.otp.Session
+import app.opentraining.otp.Stack
 import app.opentraining.otp.YouTube
 import app.opentraining.otp.formatWeight
 import app.opentraining.training.DraftExercise
+import app.opentraining.training.Progression
 import app.opentraining.training.WorkoutDraft
 import kotlinx.coroutines.launch
 
@@ -127,7 +130,10 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
         Unit
     }
     val units = d.units
-    val step = if (units == "lb") 5.0 else 2.5
+    // Re-read steps when the user picks one in a sheet.
+    app.repo.steps.collectAsState().value
+    val stepOf = { de: DraftExercise -> app.repo.weightStep(de.key, session.exercises.getOrNull(de.index), units) }
+    val pickStep = { de: DraftExercise, v: Double -> app.repo.setWeightStep(de.key, session.exercises.getOrNull(de.index), units, v) }
     val elapsed = YouTube.clock(((System.currentTimeMillis() - d.startedAt) / 1000).toInt() + (now and 0).toInt())
     val cur = d.current
 
@@ -160,7 +166,7 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
                     val e = session.exercises.getOrNull(de.index) ?: return@forEachIndexed
                     val done = de.sets.all { it.reps != null }
                     when {
-                        ei == cur -> CurrentExercise(ei, d, de, e, units, onVideo = { video = e }, onEdit = { si -> edit = ei to si },
+                        ei == cur -> CurrentExercise(ei, d, de, e, units, stepOf(de), onVideo = { video = e }, onEdit = { si -> edit = ei to si },
                             onLog = { si -> app.workout.logSet(session, ei, si) })
                         done -> DoneRow(de.name, doneSummary(de, units), onClick = { app.workout.focus(ei); edit = ei to 0 })
                         else -> Collapsed(ei + 1, de, e, units, true) { app.workout.focus(ei) }
@@ -209,12 +215,12 @@ fun WorkoutScreen(app: OpenTrainingApp, nav: NavController) {
     val unknownEi = cur?.takeIf { d.warmupClosed && d.exercises[it].weightUnknown && d.exercises[it].sets.none { s -> s.reps != null } && rest == null }
     if (unknownEi != null && edit == null) {
         val de = d.exercises[unknownEi]
-        StartingWeightSheet(de, session.exercises.getOrNull(de.index), units, step, onDismiss = { app.workout.setWeight(unknownEi, null) }) { w -> app.workout.setWeight(unknownEi, w) }
+        StartingWeightSheet(de, session.exercises.getOrNull(de.index), units, WeightSteps(units, stepOf(de)) { v -> pickStep(de, v) }, onDismiss = { app.workout.setWeight(unknownEi, null) }) { w -> app.workout.setWeight(unknownEi, w) }
     }
 
     edit?.let { (ei, si) ->
         val de = d.exercises[ei]
-        EditSetSheet(de, si, units, step, onDismiss = { edit = null },
+        EditSetSheet(de, si, units, WeightSteps(units, stepOf(de)) { v -> pickStep(de, v) }, onDismiss = { edit = null },
             onClear = { app.workout.clearSet(ei, si); edit = null }) { reps, w, carry ->
             app.workout.saveSet(session, ei, si, reps, w, carry); edit = null
         }
@@ -289,7 +295,7 @@ private fun Collapsed(n: Int, de: DraftExercise, e: Exercise?, units: String, en
 }
 
 @Composable
-private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exercise, units: String, onVideo: () -> Unit, onEdit: (Int) -> Unit, onLog: (Int) -> Unit) {
+private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exercise, units: String, step: Double?, onVideo: () -> Unit, onEdit: (Int) -> Unit, onLog: (Int) -> Unit) {
     val next = de.sets.indexOfFirst { it.reps == null }
     Card(border = C.line, padding = 16.dp) {
         Row(verticalAlignment = Alignment.Top) {
@@ -305,6 +311,7 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
             "${de.sets.size} × ${if (e.durationS != null) "${e.durationS} s" else de.targetReps}${if (e.perSide) " each side" else ""}",
             "rest ${YouTube.clock(e.restS ?: 120)}".takeIf { e.restS != 0 },
             e.progression?.takeIf { it.type == "linear" && it.add != null }?.let { "+${formatWeight(it.add!!)} $units when all reps hit" },
+            step?.takeIf { de.weight != null || de.weightUnknown }?.let { "${formatWeight(it)} $units steps" },
             if (de.weight == null && de.weightUnknown) "no weight in your plan yet" else null,
         )
         Text(bits.joinToString(" · "), style = Support.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))
@@ -445,16 +452,49 @@ private fun Stepper(value: String, unit: String, onMinus: () -> Unit, onPlus: ()
     }
 }
 
+/**
+ * How the weight stepper moves for one exercise. [fixed] is the exercise's step (a cable or
+ * machine stack, or one the user picked): the stepper then moves from stack value to stack value.
+ * Without one it moves by 2.5 kg / 5 lb as before.
+ */
+private class WeightSteps(val units: String, val fixed: Double?, val onPick: (Double) -> Unit) {
+    val shown: Double get() = fixed ?: if (units == "lb") 5.0 else 2.5
+    fun plus(w: Double): Double = fixed?.let { Progression.stackDown(w, it) + it } ?: (w + shown)
+    fun minus(w: Double): Double = (fixed?.let { Progression.stackCeil(w, it) - it } ?: (w - shown)).coerceAtLeast(0.0)
+    fun snap(w: Double): Double = fixed?.let { Progression.stackNearest(w, it).coerceAtLeast(it) } ?: w
+}
+
+/** "Weight" with the exercise's step beside it; tap the step to change it. */
 @Composable
-private fun StartingWeightSheet(de: DraftExercise, e: Exercise?, units: String, step: Double, onDismiss: () -> Unit, onUse: (Double) -> Unit) {
-    val picks = if (units == "lb") listOf(45.0, 65.0, 95.0, 135.0, 185.0) else listOf(10.0, 20.0, 30.0, 40.0, 60.0)
-    var w by remember(de.key) { mutableDoubleStateOf(if (units == "lb") 45.0 else 20.0) }
+private fun WeightLabel(steps: WeightSteps) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Weight", style = Support, modifier = Modifier.weight(1f))
+        Box {
+            Row(Modifier.heightIn(min = 44.dp).background(C.surface2, RoundedCornerShape(50)).clickable { open = true }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Steps: ${formatWeight(steps.shown)} ${steps.units}", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Icon(Icons.Filled.ArrowDropDown, null, tint = C.muted, modifier = Modifier.size(20.dp))
+            }
+            DropdownMenu(open, { open = false }) {
+                Stack.choices(steps.units).forEach { v ->
+                    DropdownMenuItem(text = { Text("${formatWeight(v)} ${steps.units}${if (v == steps.fixed) "  ✓" else ""}") }, onClick = { open = false; steps.onPick(v) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartingWeightSheet(de: DraftExercise, e: Exercise?, units: String, steps: WeightSteps, onDismiss: () -> Unit, onUse: (Double) -> Unit) {
+    val picks = (if (units == "lb") listOf(45.0, 65.0, 95.0, 135.0, 185.0) else listOf(10.0, 20.0, 30.0, 40.0, 60.0)).map { steps.snap(it) }.distinct()
+    var w by remember(de.key) { mutableDoubleStateOf(steps.snap(if (units == "lb") 45.0 else 20.0)) }
     Sheet(onDismiss) {
         Text("Starting weight", style = H2.copy(fontSize = 24.sp))
         Text("${de.name} has no weight in your plan. Pick one you could lift for ${e?.reps ?: de.targetReps} reps; the app remembers it.",
             style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-        Text("Weight", style = Support, modifier = Modifier.padding(bottom = 8.dp))
-        Stepper(formatWeight(w), "$units · ±${formatWeight(step)}", { w = (w - step).coerceAtLeast(0.0) }, { w += step })
+        WeightLabel(steps)
+        Stepper(formatWeight(w), "$units · ±${formatWeight(steps.shown)}", { w = steps.minus(w) }, { w = steps.plus(w) })
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             picks.forEach { p ->
                 val on = p == w
@@ -470,7 +510,7 @@ private fun StartingWeightSheet(de: DraftExercise, e: Exercise?, units: String, 
 }
 
 @Composable
-private fun EditSetSheet(de: DraftExercise, si: Int, units: String, step: Double, onDismiss: () -> Unit, onClear: () -> Unit, onSave: (Int, Double?, Boolean) -> Unit) {
+private fun EditSetSheet(de: DraftExercise, si: Int, units: String, steps: WeightSteps, onDismiss: () -> Unit, onClear: () -> Unit, onSave: (Int, Double?, Boolean) -> Unit) {
     val s = de.sets[si]
     var w by remember(de.key, si) { mutableStateOf(s.weight ?: de.weight) }
     var reps by remember(de.key, si) { mutableIntStateOf(s.reps ?: de.targetReps) }
@@ -479,9 +519,9 @@ private fun EditSetSheet(de: DraftExercise, si: Int, units: String, step: Double
     Sheet(onDismiss) {
         Text("Set ${si + 1}", style = H2.copy(fontSize = 24.sp))
         Text(de.name, style = Support.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 16.dp))
-        Text("Weight", style = Support, modifier = Modifier.padding(bottom = 8.dp))
-        Stepper(w?.let { formatWeight(it) } ?: "–", if (w == null) "bodyweight" else "$units · ±${formatWeight(step)}",
-            { w = w?.let { (it - step).coerceAtLeast(0.0) } }, { w = (w ?: 0.0) + step })
+        WeightLabel(steps)
+        Stepper(w?.let { formatWeight(it) } ?: "–", if (w == null) "bodyweight" else "$units · ±${formatWeight(steps.shown)}",
+            { w = w?.let { steps.minus(it) } }, { w = steps.plus(w ?: 0.0) })
         Text(if (de.durationS != null) "Holds of ${de.durationS} s done" else "Reps done", style = Support, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         Stepper("$reps", "planned ${de.targetReps}", { reps = (reps - 1).coerceAtLeast(0) }, { reps += 1 })
         if (later.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {

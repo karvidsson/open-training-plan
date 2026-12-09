@@ -9,6 +9,7 @@ import app.opentraining.otp.OtpParser
 import app.opentraining.otp.Plan
 import app.opentraining.otp.PlanJson
 import app.opentraining.otp.Prompts
+import app.opentraining.otp.Stack
 import app.opentraining.otp.formatWeight
 import app.opentraining.training.Schedule
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.text.SimpleDateFormat
@@ -62,6 +65,13 @@ class Settings(private val prefs: android.content.SharedPreferences) {
     var lastBackup: String?
         get() = prefs.getString("lastBackup", null)
         set(v) = prefs.edit().putString("lastBackup", v).apply()
+    /**
+     * "Cable & machine steps": the step for stack exercises the user hasn't set one for.
+     * Picking a step on any stack exercise also sets it, so the last choice carries over.
+     */
+    fun stackStep(units: String): Double =
+        prefs.getFloat("stackStep_$units", -1f).takeIf { it > 0f }?.toDouble() ?: Stack.defaultStep(units)
+    fun setStackStep(units: String, step: Double) = prefs.edit().putFloat("stackStep_$units", step.toFloat()).apply()
 }
 
 @Serializable
@@ -119,6 +129,30 @@ class Repository(private val context: Context) {
     suspend fun activate(rowId: Long) = db.plans().activate(rowId)
 
     fun exerciseKey(e: Exercise) = catalogue.keyFor(e.exerciseId, e.name)
+
+    // --- weight steps ------------------------------------------------------------
+
+    private val _steps = MutableStateFlow(loadSteps())
+    /** Steps the user chose per exercise key, in the plan's units. */
+    val steps: StateFlow<Map<String, Double>> = _steps
+
+    private fun loadSteps(): Map<String, Double> = prefs.getString("weightSteps", null)?.let {
+        runCatching { json.decodeFromString(MapSerializer(String.serializer(), Double.serializer()), it) }.getOrNull()
+    } ?: emptyMap()
+
+    /**
+     * The step an exercise's weight moves in, or null for "no fixed step" (the plan's `add`,
+     * rounded to 0.5 kg / 1 lb). Stack exercises default to the "Cable & machine steps" setting.
+     */
+    fun weightStep(key: String, e: Exercise?, units: String): Double? =
+        _steps.value[key] ?: if (e?.isStack == true) settings.stackStep(units) else null
+
+    fun setWeightStep(key: String, e: Exercise?, units: String, step: Double) {
+        val m = _steps.value + (key to step)
+        prefs.edit().putString("weightSteps", json.encodeToString(MapSerializer(String.serializer(), Double.serializer()), m)).apply()
+        _steps.value = m
+        if (e?.isStack == true) settings.setStackStep(units, step)
+    }
 
     /**
      * Save an imported plan and make it active. A weight written in the plan becomes the
@@ -282,6 +316,7 @@ class Repository(private val context: Context) {
         db.withTransaction { db.plans().clear(); db.states().clear(); db.workouts().clearSets(); db.workouts().clearWorkouts() }
         prefs.edit().clear().apply()
         _profile.value = null
+        _steps.value = emptyMap()
     }
 
     fun prefsString(key: String): String? = prefs.getString(key, null)

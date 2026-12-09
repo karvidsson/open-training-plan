@@ -82,13 +82,15 @@ private fun weightReps(sets: List<SetRow>, units: String?): String {
  *  A first-time weight has no target before, so the weight used in this workout stands in for it. */
 private data class TargetChange(val key: String, val name: String, val text: String, val firstWeight: Double? = null)
 
-private fun targetChanges(before: Map<String, ExerciseStateRow>, now: Map<String, ExerciseStateRow>, sets: List<SetRow>, units: String): List<TargetChange> =
+private fun targetChanges(before: Map<String, ExerciseStateRow>, now: Map<String, ExerciseStateRow>, sets: List<SetRow>, units: String,
+                          stepOf: (String) -> Double? = { null }): List<TargetChange> =
     before.values.mapNotNull { b ->
         val n = now[b.key] ?: return@mapNotNull null
         val used = if (b.weight == null) sets.filter { it.exerciseKey == b.key && (it.reps ?: 0) > 0 }.mapNotNull { it.weight }.maxOrNull() else null
         val was = b.weight ?: used
         when {
-            n.weight != was && was != null && n.weight != null -> TargetChange(b.key, b.name, "${formatWeight(was)} → ${formatWeight(n.weight)} $units", used)
+            n.weight != was && was != null && n.weight != null -> TargetChange(b.key, b.name, "${formatWeight(was)} → ${formatWeight(n.weight)} $units" +
+                (stepOf(b.key)?.let { " · stack steps of ${formatWeight(it)} $units" } ?: ""), used)
             n.reps != b.reps && b.reps != null && n.reps != null -> TargetChange(b.key, b.name, "${b.reps} → ${n.reps} reps")
             else -> null
         }
@@ -109,7 +111,9 @@ fun FinishSummaryScreen(app: OpenTrainingApp, nav: NavController, id: Long) {
     val done = { nav.navigate("today") { popUpTo("today") { inclusive = true } } }
     val wk = w ?: return
     val bests = Stats.newBests(wk, workouts, allSets)
-    val changes = targetChanges(before, states, sets, wk.units)
+    val active by app.repo.activePlan.collectAsState(initial = null)
+    val planExercises = remember(active) { active?.plan?.sessions.orEmpty().flatMap { it.exercises }.associateBy { app.repo.exerciseKey(it) } }
+    val changes = targetChanges(before, states, sets, wk.units) { key -> app.repo.weightStep(key, planExercises[key], wk.units) }
     val stays = wk.changes.lines().filter { it.isNotBlank() && !it.contains("->") }
 
     Column(Modifier.fillMaxSize()) {

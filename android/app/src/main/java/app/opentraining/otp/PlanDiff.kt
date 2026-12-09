@@ -39,7 +39,7 @@ object PlanDiff {
     }
 }
 
-fun formatWeight(w: Double): String = if (w == Math.floor(w)) w.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, w).trimEnd('0').trimEnd('.')
+fun formatWeight(w: Double): String = if (w == Math.floor(w)) w.toLong().toString() else "%.2f".format(java.util.Locale.ROOT, w).trimEnd('0').trimEnd('.')
 
 /** One exercise-level change in a revision, with the AI's reason when it gave one. */
 data class ExChange(val type: String, val name: String, val before: String?, val after: String?, val reason: String?)

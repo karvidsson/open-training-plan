@@ -249,7 +249,7 @@ class WorkoutController(private val context: Context, private val repo: Reposito
                 old?.let { before += it }
                 val usedWeight = de.sets.firstNotNullOfOrNull { s -> s.weight.takeIf { s.reps != null } } ?: de.weight
                 val out = Progression.next(ex, Target(old?.weight ?: de.weight, de.targetReps, old?.failStreak ?: de.failStreak),
-                    Performance(usedWeight, de.sets.map { it.reps }), d.units)
+                    Performance(usedWeight, de.sets.map { it.reps }), d.units, repo.weightStep(de.key, ex, d.units))
                 out.summary?.let { lines += it }
                 newStates += ExerciseStateRow(de.key, de.name, out.next.weight, out.next.reps, out.next.failStreak, now)
             }
