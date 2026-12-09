@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opentraining.app/schema/catalogue-1.1.json",
+  "title": "Open Training Plan exercise catalogue",
+  "description": "The shared exercise library. AIs pick exercise_id values from it when they write a plan, and apps use it for names, loading, muscles and illustrations. Ids are stable: never rename or reuse one.",
+  "type": "object",
+  "required": [
+    "catalogue",
+    "exercises"
+  ],
+  "properties": {
+    "catalogue": {
+      "const": "1.1"
+    },
+    "note": {
+      "type": "string"
+    },
+    "exercises": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/exercise"
+      }
+    }
+  },
+  "$defs": {
+    "exercise": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "group",
+        "pattern",
+        "equipment",
+        "muscles",
+        "benefits",
+        "level"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$",
+          "description": "Stable dotted id, movement first, then variant and equipment: row.dumbbell.single_arm."
+        },
+        "name": {
+          "type": "string",
+          "description": "English display name. Apps may translate it."
+        },
+        "aka": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Other common names, used to match free-text names to this entry."
+        },
+        "group": {
+          "enum": [
+            "legs",
+            "posterior chain",
+            "push",
+            "pull",
+            "arms",
+            "core",
+            "carry",
+            "power",
+            "conditioning",
+            "mobility",
+            "warm-up"
+          ]
+        },
+        "pattern": {
+          "$ref": "#/$defs/pattern"
+        },
+        "equipment": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/equipment"
+          },
+          "description": "Ways to load the exercise, in order of how it is usually done. Any one of them is enough: [\"dumbbell\", \"kettlebell\"] means either works."
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prop"
+          },
+          "description": "Things needed whatever the load: a bench, a box, a pull-up bar."
+        },
+        "load": {
+          "enum": [
+            "free",
+            "stack",
+            "bodyweight",
+            "band"
+          ],
+          "description": "How a plan tracks the load by default (see otp-v1 schema). Absent for conditioning and mobility."
+        },
+        "load_options": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "free",
+              "stack",
+              "bodyweight",
+              "band"
+            ]
+          },
+          "description": "Other ways an app can track it, when the exercise works as well with them."
+        },
+        "bodyweight": {
+          "type": "boolean",
+          "description": "Done with body weight; \"weight\" in a plan is extra load only."
+        },
+        "unilateral": {
+          "type": "boolean",
+          "description": "One side at a time. Plans should set per_side: true."
+        },
+        "muscles": {
+          "type": "object",
+          "required": [
+            "primary"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "primary": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/muscle"
+              },
+              "description": "The muscles that do most of the work."
+            },
+            "secondary": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/muscle"
+              },
+              "description": "Muscles that assist or stabilise."
+            }
+          }
+        },
+        "benefits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/benefit"
+          },
+          "description": "What the exercise is good for, most important first."
+        },
+        "level": {
+          "enum": [
+            "beginner",
+            "intermediate",
+            "advanced"
+          ],
+          "description": "The lowest level that can do it safely with good coaching."
+        },
+        "cues": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "description": "Up to three short coaching cues, in order of the movement."
+        },
+        "illustration": {
+          "type": "string",
+          "description": "Path of the illustration, relative to spec/: illustrations/<id>.svg."
+        }
+      }
+    },
+    "pattern": {
+      "enum": [
+        "squat",
+        "hinge",
+        "lunge",
+        "single_leg",
+        "push.horizontal",
+        "push.vertical",
+        "pull.horizontal",
+        "pull.vertical",
+        "isolation.upper",
+        "isolation.lower",
+        "carry",
+        "core.anti_extension",
+        "core.anti_rotation",
+        "core.anti_lateral_flexion",
+        "core.flexion",
+        "core.rotation",
+        "jump",
+        "throw",
+        "olympic",
+        "locomotion",
+        "conditioning",
+        "mobility"
+      ]
+    },
+    "equipment": {
+      "enum": [
+        "barbell",
+        "ez_bar",
+        "trap_bar",
+        "dumbbell",
+        "kettlebell",
+        "plate",
+        "landmine",
+        "smith_machine",
+        "cable",
+        "machine",
+        "band",
+        "bodyweight",
+        "suspension",
+        "med_ball",
+        "sandbag",
+        "sled",
+        "battle_rope",
+        "weight_vest",
+        "rower",
+        "bike",
+        "ski_erg",
+        "treadmill",
+        "jump_rope"
+      ]
+    },
+    "prop": {
+      "enum": [
+        "bench",
+        "incline_bench",
+        "box",
+        "pull_up_bar",
+        "dip_bars",
+        "rings",
+        "stability_ball",
+        "ab_wheel",
+        "wall",
+        "mat",
+        "foam_roller",
+        "rack",
+        "step",
+        "hurdle",
+        "ghd",
+        "dowel"
+      ]
+    },
+    "muscle": {
+      "enum": [
+        "quads",
+        "hamstrings",
+        "glutes",
+        "hip_abductors",
+        "adductors",
+        "hip_flexors",
+        "calves",
+        "tibialis",
+        "lower_back",
+        "abs",
+        "obliques",
+        "deep_core",
+        "chest",
+        "front_delts",
+        "side_delts",
+        "rear_delts",
+        "rotator_cuff",
+        "serratus",
+        "lats",
+        "upper_back",
+        "traps",
+        "biceps",
+        "triceps",
+        "forearms",
+        "neck"
+      ]
+    },
+    "benefit": {
+      "enum": [
+        "strength",
+        "hypertrophy",
+        "power",
+        "speed",
+        "core_strength",
+        "stability",
+        "balance",
+        "coordination",
+        "mobility",
+        "flexibility",
+        "posture",
+        "muscular_endurance",
+        "conditioning",
+        "grip",
+        "rotational_power",
+        "injury_prevention",
+        "rehab"
+      ]
+    }
+  }
+}
