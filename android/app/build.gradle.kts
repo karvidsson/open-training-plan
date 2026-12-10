@@ -67,6 +67,8 @@ android {
     }
     // Debug builds only: the release APK does not carry them.
     sourceSets["debug"].assets.srcDirs("$projectDir/schemas")
+    // Unit tests read the same catalogue from the classpath (Catalogue.default).
+    sourceSets["test"].resources.srcDirs("../../spec")
 }
 
 ksp {
@@ -94,6 +96,8 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    // Renders the exercise illustrations (spec/illustrations/*.svg). No network, no other dependencies.
+    implementation("com.caverock:androidsvg-aar:1.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.room:room-testing:$room")

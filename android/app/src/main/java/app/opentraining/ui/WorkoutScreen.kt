@@ -323,6 +323,8 @@ private fun CurrentExercise(ei: Int, d: WorkoutDraft, de: DraftExercise, e: Exer
                 Icon(if (e.video != null) Icons.Filled.PlayArrow else Icons.Filled.Search, if (e.video != null) "Video" else "Find a video", tint = C.text)
             }
         }
+        // The library's drawing; tap it for the cues, muscles and video.
+        ExerciseIllustration(e.exerciseId, e.name, Modifier.padding(top = 10.dp), onClick = onVideo)
         val bits = listOfNotNull(
             "${de.sets.size} × ${if (e.durationS != null) "${e.durationS} s" else de.targetReps}${if (e.perSide) " each side" else ""}",
             "rest ${YouTube.clock(e.restS ?: 120)}".takeIf { e.restS != 0 },
@@ -596,8 +598,10 @@ private fun BandPicker(bands: List<UserBand>, selected: String?, onPick: (String
 fun VideoSheet(e: Exercise, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val v = e.video
-    Sheet(onDismiss) {
+    Sheet(onDismiss) { Column(Modifier.verticalScroll(rememberScrollState())) {
         Text(e.name, style = H2.copy(fontSize = 22.sp), modifier = Modifier.padding(bottom = 14.dp))
+        ExerciseIllustration(e.exerciseId, e.name)
+        ExerciseCues(e.exerciseId, Modifier.padding(top = 14.dp, bottom = 20.dp))
         if (v != null) {
             val start = v.startS ?: YouTube.startSeconds(v.url) ?: 0
             Column(Modifier.fillMaxWidth().heightIn(min = 180.dp).background(C.surface2, RoundedCornerShape(18.dp)).clickable { ctx.openUrl(YouTube.watchUrl(v.url, start)) },
@@ -618,5 +622,5 @@ fun VideoSheet(e: Exercise, onDismiss: () -> Unit) {
         } else Text("Your plan has no video for this exercise.", style = Support.copy(fontSize = 16.sp))
         Spacer(Modifier.height(16.dp))
         Btn("Search YouTube", Kind.Secondary, Icons.Filled.Search) { ctx.openUrl(YouTube.searchUrl(e.name)) }
-    }
+    } }
 }

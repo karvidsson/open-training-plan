@@ -17,6 +17,8 @@ class OpenTrainingApp : Application() {
     override fun onCreate() {
         super.onCreate()
         repo = Repository(this)
+        // Exercise.isBodyweight / isStack / isBand read the bundled library, so it is in place before anything else runs.
+        app.opentraining.otp.Catalogue.install(repo.catalogue)
         workout = WorkoutController(this, repo, scope)
         app.opentraining.training.RestService.createChannel(this)
         app.opentraining.update.onAppStart(this)

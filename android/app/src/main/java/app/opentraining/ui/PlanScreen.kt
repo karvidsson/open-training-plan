@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import app.opentraining.OpenTrainingApp
 import app.opentraining.data.PlanRow
+import app.opentraining.otp.Catalogue
 import app.opentraining.otp.ImportResult
 import app.opentraining.otp.OtpParser
 import app.opentraining.otp.RevisionDiff
@@ -70,6 +71,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
     var more by remember { mutableStateOf(false) }
     var editDays by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf<app.opentraining.otp.Exercise?>(null) }
     val a = active
 
     Column(Modifier.fillMaxSize()) {
@@ -139,7 +141,9 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                 ) { e ->
                     IconButton(onClick = {
                         val v = e.video
-                        ctx.openUrl(if (v != null) YouTube.watchUrl(v.url, v.startS ?: YouTube.startSeconds(v.url)) else YouTube.searchUrl(e.name))
+                        // Library exercises open their drawing, cues and video; others go straight to YouTube.
+                        if (Catalogue.entry(e.exerciseId)?.illustration != null) about = e
+                        else ctx.openUrl(if (v != null) YouTube.watchUrl(v.url, v.startS ?: YouTube.startSeconds(v.url)) else YouTube.searchUrl(e.name))
                     }) { Icon(if (e.video != null) Icons.Filled.PlayCircleOutline else Icons.Filled.Search, if (e.video != null) "Play video" else "Find a video", tint = C.muted) }
                 }
                 if (s.cooldown.isNotEmpty()) Text("Cool-down: " + s.cooldown.joinToString(" · ") { it.name }, style = Support, modifier = Modifier.padding(top = 8.dp))
@@ -179,6 +183,7 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
         }
     }
 
+    about?.let { e -> VideoSheet(e) { about = null } }
     if (a != null && confirmDelete) {
         ConfirmDialog("Delete this plan?",
             "${a.plan.name} and its ${versions.size} version${if (versions.size == 1) " is" else "s are"} removed. Your ${workouts.size} logged workout${if (workouts.size == 1) "" else "s"} and all progress stay.",

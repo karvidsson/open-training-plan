@@ -114,7 +114,7 @@ data class Exercise(
 
     /** The plan's load_options, or the catalogue's when the plan says nothing about the load. */
     private val allOptions: List<String>
-        get() = loadOptions.ifEmpty { if (load == null && bodyweight == null) Band.catalogueOptions[exerciseId].orEmpty() else emptyList() }
+        get() = loadOptions.ifEmpty { if (load == null && bodyweight == null) Catalogue.entry(exerciseId)?.loadOptions.orEmpty() else emptyList() }
 
     /** How the exercise is loaded: stated, or inferred from the name and catalogue (bodyweight, stack, band, else free). */
     val effectiveLoad: Load
@@ -168,8 +168,8 @@ object BandLevel {
 
 /** Recognises bodyweight movements so the app never asks "what weight?" for a push-up. */
 object Bodyweight {
-    /** Catalogue ids marked "bodyweight": true in spec/catalogue/exercises.json. */
-    val ids = setOf("push_up", "pull_up", "chin_up", "dip", "plank", "plank.side", "dead_bug", "box_jump")
+    /** Catalogue ids marked "bodyweight": true (or "load": "bodyweight") in spec/catalogue/exercises.json. */
+    val ids: Set<String> get() = Catalogue.default.entries.filter { it.isBodyweight }.mapTo(HashSet()) { it.id }
 
     private val words = Regex(
         "\\b(push[ -]?ups?|press[ -]?ups?|pull[ -]?ups?|chin[ -]?ups?|dips?|planks?|dead[ -]?bugs?|bird[ -]?dogs?|" +
@@ -183,16 +183,15 @@ object Bodyweight {
     private val loaded = Regex("\\b(barbell|dumbbell|kettlebell|cable|machine|weighted|band|banded|med ?ball|landmine|smith|sled)\\b", RegexOption.IGNORE_CASE)
 
     fun looksLike(exerciseId: String?, name: String): Boolean {
-        if (exerciseId != null && exerciseId in ids) return true
-        if (exerciseId != null && !exerciseId.startsWith("custom:")) return false
+        if (exerciseId != null && !exerciseId.startsWith("custom:")) return Catalogue.entry(exerciseId)?.isBodyweight == true
         return words.containsMatchIn(name) && !loaded.containsMatchIn(name)
     }
 }
 
 /** Recognises stack-loaded movements (cables, selectorized machines), whose weights come in fixed steps. */
 object Stack {
-    /** Catalogue ids in spec/catalogue/exercises.json that are done on a cable or machine stack. */
-    val ids = setOf("cable.rotation.press", "woodchop.cable", "lat_pulldown", "row.cable.seated", "face_pull", "pallof_press", "leg_press")
+    /** Catalogue ids marked "load": "stack" in spec/catalogue/exercises.json (cable or machine stack). */
+    val ids: Set<String> get() = Catalogue.default.entries.filter { it.load == Load.STACK.id }.mapTo(HashSet()) { it.id }
 
     private val words = Regex(
         "\\b(cables?|machines?|pull[ -]?downs?|pec[ -]?decks?|leg extensions?|leg curls?|stack|selectori[sz]ed)\\b",
@@ -202,8 +201,9 @@ object Stack {
     /** Loaded with plates or free weights even if the name says "machine". */
     private val free = Regex("\\b(smith|plate[ -]?loaded|barbell|dumbbell|kettlebell)\\b", RegexOption.IGNORE_CASE)
 
+    /** A catalogue exercise is stack-loaded when the catalogue says so (a rowing machine is not); others go by name. */
     fun looksLike(exerciseId: String?, name: String): Boolean {
-        if (exerciseId != null && exerciseId in ids) return true
+        Catalogue.entry(exerciseId)?.let { return it.load == Load.STACK.id }
         return words.containsMatchIn(name) && !free.containsMatchIn(name)
     }
 
@@ -218,23 +218,13 @@ object Stack {
 /** Resistance bands: catalogue entries done with a band, and names that say so. */
 object Band {
     /** Catalogue ids marked "load": "band" in spec/catalogue/exercises.json. */
-    val ids = setOf("band.pull_apart")
-
-    /** "load_options" from spec/catalogue/exercises.json, used when a plan says nothing about the load. */
-    val catalogueOptions = mapOf(
-        "pallof_press" to listOf("stack", "band"),
-        "face_pull" to listOf("stack", "band"),
-        "woodchop.cable" to listOf("stack", "band"),
-        "cable.rotation.press" to listOf("stack", "band"),
-        "row.cable.seated" to listOf("stack", "band"),
-    )
+    val ids: Set<String> get() = Catalogue.default.entries.filter { it.load == Load.BAND.id }.mapTo(HashSet()) { it.id }
 
     private val words = Regex("\\b(bands?|banded|theraband)\\b", RegexOption.IGNORE_CASE)
     private val other = Regex("\\b(barbell|dumbbell|kettlebell|cable|machine|stack|smith|landmine)\\b", RegexOption.IGNORE_CASE)
 
     fun looksLike(exerciseId: String?, name: String): Boolean {
-        if (exerciseId != null && exerciseId in ids) return true
-        if (exerciseId != null && !exerciseId.startsWith("custom:")) return false
+        if (exerciseId != null && !exerciseId.startsWith("custom:")) return Catalogue.entry(exerciseId)?.load == Load.BAND.id
         return words.containsMatchIn(name) && !other.containsMatchIn(name)
     }
 }
