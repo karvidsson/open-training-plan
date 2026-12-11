@@ -138,6 +138,8 @@ fun PlanScreen(app: OpenTrainingApp, nav: NavController) {
                             "new".takeIf { prevKeys.isNotEmpty() && app.repo.exerciseKey(e) !in prevKeys },
                         ).joinToString(" · ").ifEmpty { null }
                     },
+                    // The library's drawing under each exercise; tap it for the cues, muscles and video.
+                    below = { e -> ExerciseIllustration(e.exerciseId, e.name, Modifier.padding(top = 4.dp, bottom = 10.dp)) { about = e } },
                 ) { e ->
                     IconButton(onClick = {
                         val v = e.video

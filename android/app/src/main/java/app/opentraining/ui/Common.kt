@@ -136,7 +136,8 @@ fun WarmupLine(s: Session) {
  */
 @Composable
 fun SessionList(s: Session, states: (Exercise) -> ExerciseStateRow?, units: String, limit: Int = 99, warmup: Boolean = true,
-                extra: (Exercise) -> String? = { null }, switchable: Boolean = false, trailing: (@Composable (Exercise) -> Unit)? = null) {
+                extra: (Exercise) -> String? = { null }, switchable: Boolean = false, below: (@Composable (Exercise) -> Unit)? = null,
+                trailing: (@Composable (Exercise) -> Unit)? = null) {
     var open by remember(s.key) { mutableStateOf(false) }
     val loads = LocalLoads.current
     if (warmup) WarmupLine(s)
@@ -144,6 +145,7 @@ fun SessionList(s: Session, states: (Exercise) -> ExerciseStateRow?, units: Stri
     shown.forEachIndexed { i, plain ->
         val e = loads.resolve(plain)
         ExerciseLine(i + 1, e, states(e), units, extra(e), switchable, trailing?.let { { it(e) } })
+        below?.invoke(e)
     }
     if (s.exercises.size > shown.size) {
         Text("+ ${s.exercises.size - shown.size} more", color = C.accentText, fontSize = 16.sp, fontWeight = FontWeight.Medium,
